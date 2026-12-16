@@ -1,0 +1,33 @@
+name: Roguelite reference gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage/gameforge]
+    paths:
+      - 'workspace/reference-games/roguelite/**'
+      - 'lib/game-environment/**'
+      - 'scripts/roguelite-*.mjs'
+      - '.github/workflows/roguelite-reference.yml'
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test scripts/roguelite-v0.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node --test scripts/roguelite-browser.test.mjs
+        env:
+          GAMEFORGE_REFERENCE_SCREENSHOT: reference-v0.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-v0-${{ github.sha }}
+          path: reference-v0.png
+          if-no-files-found: error
