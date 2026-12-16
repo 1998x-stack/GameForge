@@ -1,0 +1,95 @@
+.page {
+  height: 100dvh;
+  overflow: auto;
+  background: #101016;
+  color: #f6f5fc;
+  font: 16px/1.45 "Avenir Next", system-ui, sans-serif;
+}
+
+.page header, .page section, .row, .tools, .page nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.page header { padding: 18px 5%; border-bottom: 1px solid #30303b; font-weight: 650; }
+.page header::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: #ff5977;
+  clip-path: polygon(25% 0,75% 0,75% 25%,100% 25%,100% 100%,75% 100%,75% 75%,25% 75%,25% 100%,0 100%,0 25%,25% 25%);
+}
+
+.page small, .page label { font: 12px Menlo, monospace; letter-spacing: .05em; color: #bbbacc; }
+.page small { text-transform: uppercase; color: #ff93a8; }
+.row, .tools { justify-content: space-between; flex-wrap: wrap; }
+.page main { width: min(1120px, 90%); margin: 5vh auto; }
+.page :is(h1,h2,h3,p) { margin: 0; overflow-wrap: anywhere; }
+.page :is(h1,h2,h3) { font-weight: 700; }
+.page h1 { font-size: clamp(36px, 5vw, 56px); letter-spacing: -.055em; }
+.page h2 { font-size: 34px; line-height: 1.15; letter-spacing: -.04em; margin: 14px 0; }
+.page h3 { font-size: 19px; }
+.page p { color: #bfbece; font-size: 15px; }
+
+.page button, .page input, .page nav a {
+  border: 1px solid #464553;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 10px 16px;
+  max-width: 100%;
+}
+
+.page button, .page nav a { cursor: pointer; font-weight: 600; }
+.page button:disabled { cursor: default; opacity: .55; }
+.page button:hover, .page nav a:hover, .page button[aria-pressed=true] { background: #343442; }
+.page .primary, .page nav .primary { background: #ff6682; color: #220f19; border-color: transparent; }
+.page .primary:hover, .page nav .primary:hover { background: #ff90a5; }
+.page :focus-visible { outline: 3px solid #ffe6a4; outline-offset: 3px; }
+.page section, .page article, .page dialog {
+  border: 1px solid #323241;
+  background: #1b1b25;
+  border-radius: 17px;
+  overflow: hidden;
+}
+
+.page section { margin: 28px 0 38px; gap: 0; }
+.page section > div { padding: 32px; flex: 1; min-width: 0; }
+.page canvas { display: block; width: 100%; image-rendering: pixelated; }
+.page section canvas { width: 52%; align-self: stretch; object-fit: cover; }
+.page nav { margin-top: 24px; flex-wrap: wrap; gap: 10px; }
+.filters { display: flex; gap: 5px; flex-wrap: wrap; }
+.filters button { font-size: 14px; border: none; padding: 9px 14px; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 22px;
+  margin: 18px 0;
+}
+
+.page article { max-width: 540px; }
+.page article a { display: block; }
+.page article:hover { background: #252532; }
+.page article div { padding: 17px 20px; }
+.page article span { float: right; color: #ff93a8; }
+.page article p { margin-top: 4px; }
+.page article a:focus-visible { outline-offset: -4px; }
+.page article .download { padding: 10px 20px; border-top: 1px solid #323241; color: #ff93a8; font-size: 14px; }
+.download:hover { text-decoration: underline; }
+.page dialog { margin: auto; width: min(460px,94%); color: inherit; padding: 30px; overflow: auto; }
+.page dialog::backdrop { background: #070711c9; }
+.page label { display: block; margin-top: 22px; }
+.page dialog input { display: block; width: 100%; margin-top: 10px; font: 16px system-ui, sans-serif; }
+.page footer { border-top: 1px solid #30303b; padding-top: 18px; margin: 34px 0; }
+
+@media (max-width: 780px) {
+  .page section { display: block; }
+  .page section canvas { width: 100%; }
+  .page section > div { padding: 22px; }
+  .tools { flex-direction: column; align-items: stretch; }
+  .tools input { width: 100%; }
+  .page header { font-size: 14px; gap: 8px; }
+  .page button, .page nav a { font-size: 14px; padding: 10px 12px; }
+}

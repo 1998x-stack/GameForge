@@ -36,6 +36,16 @@ export default function DesignCanvas({ sessionId }: { sessionId: string }) {
   const abort = useRef<AbortController | null>(null);
   const board = history?.present;
   const dirty = Boolean(board && remote && JSON.stringify(board) !== JSON.stringify(remote.board));
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
 
   const load = useCallback(async () => {
     if (!sessionId) return;
