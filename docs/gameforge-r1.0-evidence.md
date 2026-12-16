@@ -11,3 +11,14 @@
 - Local real Chromium started but HTTP navigation was blocked by environment policy; no local Docker or full repository dependencies. The new real Chromium fixture tests must run in CI. Fixtures use synthetic backend responses and are not substitutes for production smoke.
 
 Candidate changes: exact origin/project path/POST/action matching, explicit successful prepare before verify, original 503/202 and other assertions unchanged, safe trace, logic and Chromium regression tests integrated without removing existing checks. Verify candidate CI and record immutable commit/run before marking R1.0 accepted. R1.1 and later dependent gates remain unaccepted.
+
+## Final R1.0 gate — accepted engineering baseline
+
+Verified commit: [09e6c2f](https://github.com/1998x-stack/GameForge/commit/09e6c2fd208abf8624e3b0a39c3e93889f44a962). [Run 49901787044](https://github.com/1998x-stack/GameForge/actions/runs/49901787044): all three jobs completed successfully.
+- [Quality](https://github.com/1998x-stack/GameForge/actions/runs/49901787044/job/153790542892): npm ci, typecheck, lint, 224 Vitest passed / 9 skipped, 12 new Node tests passed, production build passed.
+- [Browser](https://github.com/1998x-stack/GameForge/actions/runs/49901787044/job/153791208966): 8 existing real browser and 5 new Chromium fixture tests passed. Production project 2303b8dc-f364-41df-ba6e-50b9ddc93afd: prepare 200, verify 503, selected verify 503. Five restarts, five projects, 191 files, zero unintended creations.
+- [Docker](https://github.com/1998x-stack/GameForge/actions/runs/49901787044/job/153791209045): real isolation test passed. Production project f388769f-124c-4eb6-a32e-822a0ff2f40d: prepare 200, verify 202, selected verify 202; sandbox verification, first acceptance, history and stale approval rejection passed.
+- Second diagnostic red: [job 153786685385](https://github.com/1998x-stack/GameForge/actions/runs/49900438222/job/153786685385), project 546e47c2-ac1f-46a9-9dfc-86d77aadadab, UTC 20:49:58.3017708 prepare 200, 20:49:58.3567679 selected prepare 200, 20:49:58.4073931 verify 202, original assertion 200 != 202. Both root causes confirmed.
+- Uploaded source archive was clean at 5b95289, macOS ARM64 dependencies. Local exact four candidate blob checks, typecheck, lint and 12 Node tests passed; local Vitest blocked by missing Linux native bindings. Independent Linux CI supplies full evidence.
+
+R1.1 starts with a separate fail-first production recovery target. It intentionally interrupts at the persisted testing dispatch boundary before launching the first container, then restarts without resume. No fake report or production fault endpoint is added. A passing recovery gate and the additional required experiments remain outstanding.

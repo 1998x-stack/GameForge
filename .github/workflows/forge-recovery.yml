@@ -1,0 +1,32 @@
+name: Forge durable recovery gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage/gameforge]
+    paths:
+      - 'scripts/forge-recovery-smoke.mjs'
+      - '.github/workflows/forge-recovery.yml'
+      - 'lib/agent-loop/**'
+      - 'app/api/forge/**'
+permissions:
+  contents: read
+jobs:
+  verify-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker build --file sandbox/Dockerfile --tag ai-game-recovery:ci .
+      - name: Pin worker image
+        run: echo "AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-recovery:ci)" >> "$GITHUB_ENV"
+      - run: npm run build
+        env:
+          AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
+      - name: Require automatic zero-model-call recovery after process interruption
+        run: node scripts/forge-recovery-smoke.mjs
