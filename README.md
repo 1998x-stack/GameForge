@@ -1,8 +1,12 @@
-# 🎮 AI Game Studio
+# GameForge · AI-Native 游戏研发与测试平台
 
-> **Natural Language to Playable Games — Chat to develop, see it play instantly.**
+> 从需求到可复现的浏览器验收，保留测试证据，交由创作者审核。
 >
-> *用自然语言创造 HTML5 游戏 — 对话即开发，所见即所得。*
+> [工程交接](docs/gameforge-handoff.md) · [下一阶段实施规格](docs/gameforge-next.md) · [产品规格与实现计划](docs/gameforge.md) · [Projects 设计](docs/projects.md)
+
+**Local walkthrough** — Run `npm ci`, `npx playwright install chromium` and `npm run dev` from a clean checkout. Open Projects → New game → Create draft. In Forge, choose Load design → Build & verify locally. Check the game in Game Preview before accepting. This path uses no provider key. Development with DeepSeek requires credentials and can incur charges. Keep the Node process running for background work.
+
+**本地体验** — 在 Projects 新建项目，在 Forge 加载设计并选择本地构建验收。测试结果和手动检查项分开显示。查看预览后再决定接受或恢复源码。项目列表依赖当前浏览器的访问凭证。
 
 <p align="center">
   <img src="https://img.shields.io/github/stars/1998x-stack/ai-game?style=for-the-badge&color=e94560" alt="Stars">
@@ -14,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/ai-game-screenshot.png" alt="AI Game Studio Screenshot" width="100%" style="border-radius: 12px; box-shadow: 0 0 60px rgba(233, 69, 96, 0.15);" />
+  <img src="docs/images/gameforge-projects.png" alt="GameForge Projects" width="100%" style="border-radius: 12px; box-shadow: 0 0 60px rgba(233, 69, 96, 0.15);" />
 </p>
 
 <p align="center">

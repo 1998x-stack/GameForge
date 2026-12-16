@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projects · AI Game Studio concept</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101016;color:#f6f5fc;margin:0;font:16px/1.45 "Avenir Next",sans-serif}
+header,section,.row,nav{display:flex;align-items:center;gap:16px}
+header{padding:18px 5%;border-bottom:1px solid #30303b;font-weight:650}
+header:before{content:"";width:22px;height:22px;background:#ff5977;clip-path:polygon(25% 0,75% 0,75% 25%,100% 25%,100% 100%,75% 100%,75% 75%,25% 75%,25% 100%,0 100%,0 25%,25% 25%)}
+small,label{font:12px Menlo,monospace;letter-spacing:.05em;color:#bbbacc}
+header small,.row>:last-child{margin-left:auto}
+main{width:min(1120px,90%);margin:5vh auto}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.055em}
+h2{font-size:34px;line-height:1.15;letter-spacing:-.04em;margin:14px 0}
+p{color:#bfbece;font-size:15px}
+button,input{border:1px solid #464553;border-radius:9px;background:transparent;color:inherit;font:inherit;padding:10px 16px;max-width:100%}
+button{cursor:pointer;font-weight:600}
+button:hover,button[aria-pressed=true]{background:#343442}
+.primary{background:#ff6682;color:#220f19;border-color:transparent}
+.primary:hover{background:#ff90a5}
+:focus-visible{outline:3px solid #ffe6a4;outline-offset:3px}
+section,article,dialog{border:1px solid #323241;background:#1b1b25;border-radius:17px;overflow:hidden}
+section{margin:28px 0 38px;gap:0}
+section>div{padding:32px;flex:1}
+canvas{display:block;width:100%;image-rendering:pixelated}
+section canvas{width:52%;align-self:stretch;object-fit:cover}
+section small{color:#ff93a8}
+nav{margin-top:24px;flex-wrap:wrap;gap:10px}
+#filters{display:flex;gap:5px;flex-wrap:wrap}
+#filters button{font-size:14px;border:none;padding:9px 14px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:22px;margin:18px 0}
+article{position:relative;max-width:540px}
+article button{display:block;text-align:left;border:0;padding:0;width:100%;border-radius:0}
+article div{padding:17px 20px}
+article span{float:right;color:#ff93a8}
+article p{margin-top:4px}
+article:focus-within{outline:2px solid #ffe6a4}
+dialog{width:min(460px,94%);color:inherit;padding:30px;overflow:auto}
+dialog::backdrop{background:#070711c9}
+dialog input{display:block;width:100%;margin-top:10px}
+footer{border-top:1px solid #30303b;padding-top:18px;margin:34px 0}
+@media(max-width:780px){
+section{display:block}section canvas{width:100%}section>div{padding:22px}
+#tools{flex-direction:column;align-items:stretch}#tools input{width:100%}
+header small{font-size:10px}header{font-size:14px;gap:8px}
+button{font-size:14px;padding:10px 12px}
+}
+</style>
+<header>AI Game Studio <small>CONCEPT / SAMPLE DATA</small></header>
+<main>
+<div class="row"><h1>Projects</h1><button class="primary" id="create">＋ New game</button></div>
+<p>Available in this browser</p>
+<section>
+<canvas aria-hidden="true"></canvas>
+<div><small>CONTINUE EDITING &nbsp; / &nbsp; 12 MIN AGO</small>
+<h2>Night Shift</h2>
+<p>Draft saved · Build 08 failed</p>
+<p>Build 07 passed the jump test. Your latest changes are still in the draft.</p>
+<nav><button class="primary" id="resume">Resume draft →</button><button id="inspect">View build 07</button></nav></div>
+</section>
+<div class="row" id="tools"><div id="filters"></div><input type="search" id="query" aria-label="Search projects" placeholder="Search projects"></div>
+<div id="cards" aria-live="polite"></div>
+<footer><p>Access depends on this browser’s cookies. A game download saves the playable build only.</p><small>Sample changes reset on refresh.</small></footer>
+</main>
+<dialog id="detail" aria-labelledby="title"><small id="kind"></small><h2 id="title"></h2><p id="info"></p>
+<form id="form"><label id="field">Project name<input required maxlength="60" id="nameInput" autocomplete="off"></label>
+<nav><button class="primary" id="submit">Create draft</button><button type="button" id="back">Back to projects</button></nav></form></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const projects=[
+ ['Night Shift','Needs attention','12 min ago','Draft saved. Build 08 failed during packaging. Check the platform script before rebuilding. Build 07 remains available.'],
+ ['Saltwater','Built','Yesterday','Build 03 is available. No playtest recorded.'],
+ ['Sunset Circuit','Drafts','3 days ago','Design board saved. No chat or build yet. Continue laying out the first track.'],
+ ['Pine Valley','Built','Last week','Build 12 passed the movement test.']
+]
+function cover(canvas,i){
+  canvas.width=240
+  canvas.height=120
+  const c=canvas.getContext('2d')
+  const [top,bottom,sun,far,near,ink]=[
+    ['#241959','#ff8279','#ffdfa4','#804679','#462860','#1b173a'],
+    ['#056791','#8de5d2','#ffedc4','#379da2','#16637b','#103950'],
+    ['#b93960','#ffc772','#fff0ad','#db6951','#9b3950','#481e40'],
+    ['#344470','#e9a8a4','#ffe8bf','#736584','#354868','#142338']
+  ][i%4]
+  let seed=72+i
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647
+  function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),w,h)}
+  const sky=c.createLinearGradient(0,0,0,90)
+  sky.addColorStop(0,top);sky.addColorStop(1,bottom);rect(0,0,240,120,sky)
+  for(let j=0;j<80;j++)rect(rand()*240,rand()*60,1,1,sun)
+  for(let y=-22;y<=22;y++){
+    const r=Math.round(Math.sqrt(484-y*y))
+    if(y<9||y%4)rect(166-r,43+y,2*r,1,sun)
+  }
+  for(let j=0;j<12;j++)rect(rand()*240,40+rand()*21,8+Math.floor(rand()*33),1,bottom)
+  for(const [k,col] of [far,near].entries()){
+    for(let x=0;x<240;x++){
+      const h=68+k*17+Math.sin(x*.052+i)*9+Math.sin(x*.13)*4+rand()*3
+      rect(x,h,1,72,col)
+      if(i===0&&x%10===0){
+        const y=Math.floor(h-rand()*28)
+        rect(x,y,9,55,col);rect(x+3,y-4,1,5,col)
+        for(let a=1;a<8;a+=3)for(let b=3;b<29;b+=4)if(rand()<.25)rect(x+a,y+b,2,1,bottom)
+      }
+      if(i===3&&x%6===0)for(let t=0;t<14;t++)rect(x-(t>>2),h-13+t,1+2*(t>>2),1,col)
+    }
+  }
+  if(i===1){
+    rect(0,76,240,44,ink)
+    for(let j=0;j<220;j++)rect(rand()*240,78+rand()*42,Math.ceil(rand()*12),1,j%4?near:bottom)
+    rect(90,71,34,5,ink);rect(105,45,1,28,ink)
+    for(let j=0;j<21;j++)rect(104-j*.6,48+j,Math.ceil(j*.6),1,sun)
+  }else if(i===2){
+    for(let y=0;y<46;y++){
+      const x=122+Math.sin(y*.104)*20
+      rect(x-y*2,74+y,4+y*4,1,ink)
+      if(y%10<5)rect(x,74+y,2,1,sun)
+    }
+  }else{
+    for(let x=0;x<240;x+=10){rect(x,88,2,16,ink);rect(x,88,10,1,ink)}
+    rect(0,100,240,20,ink);rect(0,99,240,1,sun)
+    for(let j=0;j<26;j++)rect(rand()*240,104+rand()*16,6,1,near)
+    rect(85,81,8,18,ink);rect(83,78,12,9,ink);rect(91,81,4,2,sun)
+    rect(82,86,12,3,'#ff495b');rect(70,84,14,3,'#ff495b');rect(65,82,8,2,'#ff495b')
+    rect(88,96,2,3,near)
+  }
+}
+cover(document.querySelector('canvas'),0)
+let filter='All'
+function render(){
+  $('filters').replaceChildren()
+  for(const group of ['All','Drafts','Built','Needs attention']){
+    const b=document.createElement('button')
+    b.textContent=group
+    b.setAttribute('aria-pressed',group===filter)
+    b.onclick=()=>{filter=group;render();$('filters').children[index].focus()}
+    const index=$('filters').children.length
+    $('filters').append(b)
+  }
+  $('cards').replaceChildren()
+  projects.map((project,i)=>({project,i})).sort((a,b)=>Math.max(0,b.i-3)-Math.max(0,a.i-3)).forEach(({project:[name,state,time,info],i})=>{
+    if((filter!=='All'&&filter!==state)||!name.toLowerCase().includes($('query').value.trim().toLowerCase()))return
+    const card=document.createElement('article')
+    card.innerHTML='<button><canvas aria-hidden="true"></canvas><div><span>↗</span><h3></h3><p></p></div></button>'
+    cover(card.querySelector('canvas'),i)
+    card.querySelector('h3').textContent=name
+    card.querySelector('p').textContent=state.replace('Drafts','Draft')+' · '+time
+    card.querySelector('button').onclick=()=>show('Edit draft',name,info)
+    $('cards').append(card)
+  })
+  if(!$('cards').children.length)$('cards').textContent='No matches. Try another name or filter.'
+}
+function show(kind,title,info,create=false){
+  $('kind').textContent=kind.toUpperCase()
+  $('title').textContent=title
+  $('info').textContent=info
+  $('field').hidden=$('submit').hidden=$('nameInput').disabled=!create
+  $('detail').showModal()
+}
+$('create').onclick=()=>show('New game','Start a draft','Your other projects stay here.',true)
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  const name=$('nameInput').value.trim()
+  if(!name)return
+  projects.push([name,'Drafts','Just now','New draft. Start with a design board or a game idea.'])
+  $('nameInput').value=$('query').value=''
+  filter='Drafts';render();$('detail').close()
+  $('cards').firstElementChild.querySelector('button').focus()
+}
+$('back').onclick=()=>$('detail').close()
+$('query').oninput=render
+$('resume').onclick=()=>show('Edit draft',projects[0][0],projects[0][3])
+$('inspect').onclick=()=>show('Read only','Night Shift · Build 07','Jump test passed before the platform changes. Opening this build leaves your draft and failed build 08 unchanged.')
+render()
+</script>
+</html>
