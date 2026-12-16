@@ -38,3 +38,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Verify project recovery and human review against production
+        run: |
+          mv .next "$RUNNER_TEMP/next-dev-cache"
+          npm run build
+          node scripts/projects-smoke.mjs 5
