@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const forgeActions = new Set(['prepare', 'verify', 'develop', 'resume', 'stop', 'approve', 'cancel']);
+
+function forgeResponseMetadata(response, origin) {
+  const request = response.request();
+  const url = new URL(request.url());
+  const project = /^\/api\/forge\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  if (url.origin !== new URL(origin).origin || !project || request.method() !== 'POST') return null;
+  let action = null;
+  try {
+    const value = request.postDataJSON()?.action;
+    if (forgeActions.has(value)) action = value;
+  } catch {
+    // Malformed request bodies must not be included in diagnostic output.
+  }
+  return { action, projectId: project[1], status: response.status() };
+}
+
 export async function checkForge(browser, origin, request) {
   const context = await browser.newContext({ viewport: { width: 1340, height: 920 } });
   const page = await context.newPage();
@@ -9,7 +26,11 @@ export async function checkForge(browser, origin, request) {
   const errors = [];
   context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
   page.on('pageerror', err => errors.push(err.message));
-  page.on('response', r => {if(r.status() >= 400) console.log(r.status(), r.url())});
+  let sequence = 0;
+  page.on('response', response => {
+    const metadata = forgeResponseMetadata(response, origin);
+    if (metadata) console.log(JSON.stringify({ event: 'forge-response', sequence: ++sequence, ...metadata }));
+  });
   await page.goto(origin);
   await page.getByText('Start your first game').waitFor();
   await page.getByText('＋ New game').click();
@@ -17,8 +38,17 @@ export async function checkForge(browser, origin, request) {
   await page.getByText('Create draft').click();
   await page.getByText('Load design').click();
   const launched = page.waitForResponse(r => r.url().includes('api/forge') && r.request().method()==='POST');
+  const projectId = new URL(page.url()).searchParams.get('session');
+  // Diagnostic only: observe the actual verify response without changing the
+  // legacy response selection or either production status assertion.
+  const observedVerify = page.waitForResponse(r => {
+    const metadata = forgeResponseMetadata(r, origin);
+    return metadata?.projectId === projectId && metadata?.action === 'verify';
+  });
   await page.getByText('Build & verify locally').click();
   const response = await launched;
+  console.log(JSON.stringify({ event: 'forge-selected-response', ...forgeResponseMetadata(response, origin) }));
+  await observedVerify;
   if (!process.env.AI_GAME_SANDBOX_IMAGE) {
     assert.equal(response.status(), 503);
     await page.getByText(/Isolated testing unavailable/).waitFor();
