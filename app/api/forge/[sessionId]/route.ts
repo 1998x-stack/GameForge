@@ -1,3 +1,4 @@
+import { imageReference, sandboxMode } from '@/lib/sandbox/runner';
 import fs from 'fs';
 import path from 'path';
 import { CONFIG } from '@/lib/config';
@@ -124,6 +125,12 @@ export async function POST(request: Request, { params }: Context) {
       return json({ seedSource });
     }
     if (!['verify', 'develop', 'resume'].includes(action)) return error('Unknown action', 400);
+    // Fail before reserving a paid call or modifying editable source.
+    try {
+      if (sandboxMode() === 'required') imageReference(process.env.AI_GAME_SANDBOX_IMAGE);
+    } catch {
+      return error('Isolated testing unavailable. Configure a pinned Docker image before starting.', 503);
+    }
     const verify = action === 'verify' || (action === 'resume' && state?.verifyOnly);
     if (verify && !readLoopSource(root).trim()) return error('Save scripts/game.js before verifying.');
     const { apiKey, model, baseUrl } = body;

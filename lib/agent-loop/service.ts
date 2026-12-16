@@ -84,8 +84,10 @@ export function launchRun(root: string, options: {
   const resume = options.mode === 'resume';
   const verify = resume ? existing?.verifyOnly === true : options.mode === 'verify';
   if (!verify && !options.config?.apiKey) throw new Error('Missing credentials');
-  const driver = driverFactory(root, options.config ?? {
-    provider: 'deepseek', apiKey: '', model: CONFIG.providers.deepseek.defaultModel,
+  const controller = new AbortController();
+  const driver = driverFactory(root, { ...options.config, signal: controller.signal,
+    provider: 'deepseek', apiKey: options.config?.apiKey ?? '',
+    model: options.config?.model ?? CONFIG.providers.deepseek.defaultModel,
   });
   const initial = resume ? existing : beginLoop(root, {
     goal: verify ? 'Verify current saved game' : options.goal ?? '',
@@ -101,7 +103,6 @@ export function launchRun(root: string, options: {
     saveLoopState(root, initial);
     driver.generate = async () => { throw new Error('Verification cannot call a model'); };
   }
-  const controller = new AbortController();
   active.set(root, controller);
   const run = async () => {
     let state = initial;

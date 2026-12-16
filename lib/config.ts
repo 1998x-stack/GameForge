@@ -5,6 +5,13 @@
 // Import from this file instead of hardcoding values.
 
 export const CONFIG = {
+  sandbox: {
+    maxHtmlBytes: 1_000_000,
+    maxProtocolBytes: 500_000,
+    maxConcurrent: 2,
+    maxQueued: 12,
+    timeoutMs: 40_000,
+  },
   forge: {
     templates: ['snake', 'breakout', '2048', 'tetris'] as const,
     pollMs: 1200,

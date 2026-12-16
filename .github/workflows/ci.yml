@@ -38,8 +38,35 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - name: Verify project recovery and human review against production
+
+      - name: Verify recovery and refusal without a pinned image
         run: |
           mv .next "$RUNNER_TEMP/next-dev-cache"
           npm run build
           node scripts/projects-smoke.mjs 5
+
+  sandbox-isolation:
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build isolated Playwright worker image
+        run: docker build --file sandbox/Dockerfile --tag ai-game-sandbox:ci .
+      - name: Resolve immutable local image SHA
+        run: echo "AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-sandbox:ci)" >> "$GITHUB_ENV"
+      - name: Verify real Docker isolation
+        run: npx vitest run __tests__/sandbox-docker.test.ts
+        env:
+          RUN_REAL_DOCKER: '1'
+          AI_GAME_SANDBOX_MODE: required
+      - name: Verify GameForge approval with the pinned worker
+        run: |
+          npx playwright install --with-deps chromium
+          npm run build
+          node scripts/projects-smoke.mjs 1

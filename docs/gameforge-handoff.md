@@ -17,6 +17,15 @@
 
 四个提交一起验收。原型 projects.html 使用样本数据。实际应用从根路径加载 Projects。合入 main 会触发已有的 [Pages 工作流](../.github/workflows/deploy.yml)，它只发布 assets 目录。运行 GameForge 需要 Node、可写持久磁盘与 Chromium。
 
+## PR #9 整合后的运行条件
+
+从 [PR #9](https://github.com/1998x-stack/ai-game/pull/9) 的 `5ff42c4` 移植隔离执行器、任务回执、Studio 面板和测试。旧验证数字保留作合并前基线。当前验收分成两条路径。
+
+- **本地开发**。可信模板可用开发模式下的 Chromium。Design Canvas → Isolated Tests 始终需要 Docker。该面板优先读取 game.test.json，缺失时编译 game.design.json。Forge 自身继续使用本轮设计合约，两者结果不能相互代替。
+- **生产服务**。在运行服务的同一台机器上按[隔离部署说明](stage-4.0-isolated-execution.md)构建镜像。设置 AI_GAME_SANDBOX_IMAGE 为本地不可变摘要。缺失或格式无效时，Forge 在启动前返回 503，不预留模型调用。镜像存在性与守护进程权限还需实际运行验证。Docker 路径返回 JSON 证据，未传回浏览器截图。HTML 上限为 1,000,000 字节，大型构建需先处理资源体积。
+- **CI**。无镜像时，生产脚本验证拒绝启动。配置本地镜像摘要后，同一脚本走真实 Docker、人工验收与旧请求拒绝路径。容器测试仍需 RUN_REAL_DOCKER=1 单独开启。下列历史数字记录于整合之前。
+- **调度**。Forge 直接调用隔离执行器。Design Canvas 的独立队列最多运行两个、等待十二个任务，其限额不覆盖 Forge。回执位于 output/sandbox-jobs/。进程重启后查到丢失所有权的运行中任务会标为 interrupted，需手动重试。不能把回执当作持久调度。
+
 ## 本地复现
 
 使用 Node 22、npm 和 Git。建议在独立检出目录执行，避免与正在运行的开发服务共享 .next 或运行时数据。

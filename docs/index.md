@@ -12,6 +12,7 @@
 | [工具系统分析](./tool-analysis.md) | 10 个工具详解、子代理系统、路径安全、扩展指南 |
 | [API 接口](./api-reference.md) | /api/chat、/api/build、/api/preview、/api/session |
 | [前端设计](./frontend-design.md) | 组件架构、SSR 策略、设计系统、Markdown 渲染 |
+| [Docker 隔离执行](./stage-4.0-isolated-execution.md) | 生产镜像、执行边界、独立测试队列 |
 | [GameForge 工程交接](./gameforge-handoff.md) | 实现入口、验证基线、数据与故障排查 |
 | [GameForge 下一阶段](./gameforge-next.md) | 持久调度、故障恢复、实施顺序与验收指标 |
 | [GameForge 产品与研发计划](./gameforge.md) | 需求、自动研发、验证与人工审核 |

@@ -16,15 +16,25 @@ export async function checkForge(browser, origin, request) {
   await page.getByLabel('Project name').fill('Night Shift');
   await page.getByText('Create draft').click();
   await page.getByText('Load design').click();
-  const launched = page.waitForResponse(r => r.url().includes('api/forge') && r.request().method()==='POST' && r.status()===202);
+  const launched = page.waitForResponse(r => r.url().includes('api/forge') && r.request().method()==='POST');
   await page.getByText('Build & verify locally').click();
-  await launched;
+  const response = await launched;
+  if (!process.env.AI_GAME_SANDBOX_IMAGE) {
+    assert.equal(response.status(), 503);
+    await page.getByText(/Isolated testing unavailable/).waitFor();
+    const id = new URL(page.url()).searchParams.get('session');
+    assert.equal((await request(page, '/api/forge/' + id)).state, null);
+    console.log('Production refused to launch without a pinned image.');
+    await context.close();
+    return;
+  }
+  assert.equal(response.status(), 202);
   const link = page.url();
   await page.close();
   const review = await context.newPage();
   await review.goto(link);
   const id = new URL(link).searchParams.get('session');
-  for(let i=0;i<60;i++){
+  for(let i=0;i<120;i++){
     const result=await request(review,'/api/forge/'+id);
     if(!result.running){
       console.log(result.state?.phase, result.state?.lastFailure, result.report?.scenarios.map(s=>s.status));
@@ -54,7 +64,7 @@ export async function checkForge(browser, origin, request) {
   assert.equal(accepted.state.phase, 'accepted');
   await review.getByText('Build & verify locally').click();
   await review.getByText('Previous runs').waitFor({timeout:5000});
-  await review.getByText('Accept version').waitFor({timeout:10000});
+  await review.getByText('Accept version').waitFor({timeout:50000});
   const next = await request(review, '/api/forge/' + id);
   assert.equal(next.history[0].id, accepted.state.id);
   assert.equal(next.history[0].tests[0].buildId, accepted.state.buildId);
