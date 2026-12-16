@@ -19,6 +19,17 @@ function forgeResponseMetadata(response, origin) {
   return { action, projectId: project[1], status: response.status() };
 }
 
+export function isForgeActionResponse(response, origin, projectId, action) {
+  const metadata = forgeResponseMetadata(response, origin);
+  return metadata !== null && forgeActions.has(action) &&
+    metadata.projectId === projectId && metadata.action === action &&
+    new URL(response.request().url()).search === '';
+}
+
+export function waitForForgeAction(page, origin, projectId, action) {
+  return page.waitForResponse(response => isForgeActionResponse(response, origin, projectId, action));
+}
+
 export async function checkForge(browser, origin, request) {
   const context = await browser.newContext({ viewport: { width: 1340, height: 920 } });
   const page = await context.newPage();
@@ -36,19 +47,20 @@ export async function checkForge(browser, origin, request) {
   await page.getByText('＋ New game').click();
   await page.getByLabel('Project name').fill('Night Shift');
   await page.getByText('Create draft').click();
-  await page.getByText('Load design').click();
-  const launched = page.waitForResponse(r => r.url().includes('api/forge') && r.request().method()==='POST');
+  const loadDesign = page.getByText('Load design');
+  await loadDesign.waitFor();
   const projectId = new URL(page.url()).searchParams.get('session');
-  // Diagnostic only: observe the actual verify response without changing the
-  // legacy response selection or either production status assertion.
-  const observedVerify = page.waitForResponse(r => {
-    const metadata = forgeResponseMetadata(r, origin);
-    return metadata?.projectId === projectId && metadata?.action === 'verify';
-  });
-  await page.getByText('Build & verify locally').click();
-  const response = await launched;
+  assert.ok(projectId, 'Expected a project ID before preparing Forge');
+  const [prepared] = await Promise.all([
+    waitForForgeAction(page, origin, projectId, 'prepare'),
+    loadDesign.click(),
+  ]);
+  assert.equal(prepared.status(), 200);
+  const [response] = await Promise.all([
+    waitForForgeAction(page, origin, projectId, 'verify'),
+    page.getByText('Build & verify locally').click(),
+  ]);
   console.log(JSON.stringify({ event: 'forge-selected-response', ...forgeResponseMetadata(response, origin) }));
-  await observedVerify;
   if (!process.env.AI_GAME_SANDBOX_IMAGE) {
     assert.equal(response.status(), 503);
     await page.getByText(/Isolated testing unavailable/).waitFor();
