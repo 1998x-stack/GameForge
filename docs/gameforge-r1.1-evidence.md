@@ -18,3 +18,12 @@
 - SQLite is not wired into the existing production Forge yet. Independent production Worker, service-private snapshots/artifacts, trusted API command integration, unified approvals, shared sandbox resource limits, 100 full recovery trials and rollback remain open. No paid model call, no accepted product release.
 
 Reproduction: `node --test scripts/forge-job-store.test.mjs`, `npm test` (Linux dependencies). Do not treat the store unit tests as the production gate.
+
+## Opt-in production pilot
+
+- Node 22.16+ independent worker, SQLite schema v2, explicit private persistent volume, content-addressed input manifests including pinned image, release SHA, contract and seed.
+- Real existing packager and isolated verifier; private artifact writes followed by a fenced SQLite commit. Existing legacy mode remains default; durable-owned projects reject legacy mutations/approval.
+- Local checks: typecheck and lint passed; 21/21 combined Node logic tests and 2/2 independent-worker real packager tests passed. The latter exercise live-input change and frozen-snapshot tamper rejection, and do not claim Docker verification.
+- Deployment pilot requires the same absolute AI_GAME_DURABLE_ROOT (service-private, outside application tree, mode 0700), AI_GAME_DURABLE_VERIFY=1, AI_GAME_RELEASE_SHA (exact deployed commit), pinned AI_GAME_SANDBOX_IMAGE, and shared working directory for web and npm run forge:worker. Do not enable by default before acceptance.
+- Extended production gate interrupts both processes at the same pre-container dispatch boundary; requires same run, build, deadline, zero model calls, one passed report, higher epoch, real approval endpoint identity checks, idempotence, and previous accepted preview/download during a subsequent queued run. CI execution, not local packager tests, is required to substantiate these assertions.
+- Still partial: 100 full production recovery trials, interruption during running Docker and other durable boundaries, p95 recovery latency, shared quota across legacy/manual/agent modes, orphan reconciliation, migration/rollback, complete evidence integrity matrix, and paid-operation uncertainty handling remain unverified or unimplemented. No paid model call or product release authorized/executed.

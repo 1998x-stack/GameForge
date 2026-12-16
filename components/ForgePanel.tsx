@@ -10,7 +10,7 @@ import type { QualityReport } from '@/lib/runtime/quality-evaluator';
 import type { AppSettings } from './SettingsModal';
 
 interface Snapshot {
-  state: LoopState | null;
+  state: (LoopState & {durable?:boolean; revision?:number}) | null;
   running: boolean;
   hasSource: boolean;
   design: { title: string; acceptance: GameAcceptance[]; coverage: GameCoverage } | null;
@@ -54,8 +54,9 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
       if (!response.ok) throw new Error(value.error);
       setData(value);
       onRunning(value.running);
-      if (value.state?.buildId && value.state.buildId !== build.current) {
-        build.current = value.state.buildId;
+      const visibleBuild = value.state?.durable && !['awaiting-approval','accepted'].includes(value.state.phase) ? undefined : value.state?.buildId;
+      if (visibleBuild && visibleBuild !== build.current) {
+        build.current = visibleBuild;
         onBuild();
       }
     } catch (err) {
@@ -81,7 +82,7 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
     if (pending) return;
     const paid = action === 'develop' || (action === 'resume' && !state?.verifyOnly);
     if (paid && !settings.apiKey) return onSettings();
-    if (action === 'cancel' && !window.confirm('Restore scripts/game.js from before this run? Saved builds remain available.')) return;
+    if (action === 'cancel' && !window.confirm(state?.durable ? 'Cancel verification? Editable source and accepted builds remain unchanged.' : 'Restore scripts/game.js from before this run? Saved builds remain available.')) return;
     setPending(true);
     setError('');
     try {
@@ -89,6 +90,8 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action, runId: state?.id ?? null, template, goal,
+          commandId: crypto.randomUUID(), expectedDurableRunId:state?.durable?state.id:null,
+          expectedRevision:state?.revision??null, candidateBuildId:state?.buildId, reportId:state?.reportId,
           reviewed: !!state && reviewed === state.id,
           ...(paid ? { apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl } : {}),
         }),
@@ -148,7 +151,7 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
         <p className="font-semibold">{state.goal}</p>
         {state.lastFailure && <p className="text-rose-300">{state.lastFailure}</p>}
         {data.running && <button className={button} disabled={pending} onClick={() => command('stop')}>Stop run</button>}
-        {!data.running && !canStart && !waiting && <button className={button} disabled={busy} onClick={() => command('resume')}>
+        {!state.durable && !data.running && !canStart && !waiting && <button className={button} disabled={busy} onClick={() => command('resume')}>
           {state.verifyOnly ? 'Resume verification' : 'Resume with DeepSeek'}
         </button>}
         {report && <div className="space-y-2">
@@ -177,11 +180,11 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
           {waiting && <button className={primary} disabled={busy || reviewed !== state.id || report?.status !== 'passed'}
             onClick={() => command('approve')}><CheckCircle2 size={16} /> Accept version</button>}
           {!data.running && !['accepted','cancelled'].includes(state.phase) &&
-            <button disabled={busy} className={button} onClick={() => command('cancel')}>Restore pre-run source</button>}
+            <button disabled={busy} className={button} onClick={() => command('cancel')}>{state.durable?'Cancel verification':'Restore pre-run source'}</button>}
         </div>
-        {state.phase === 'cancelled' && <p>Source restored. Verify again to replace the previous preview.</p>}
+        {state.phase === 'cancelled' && <p>{state.durable?'Verification cancelled. Editable source and accepted build were preserved.':'Source restored. Verify again to replace the previous preview.'}</p>}
       </section>}
-      {design && canStart && <section className={box}>
+      {design && canStart && !state?.durable && <section className={box}>
         <h3 className={label}>Develop with DeepSeek</h3>
         <textarea aria-label="Iteration goal" className="w-full rounded-lg p-3 bg-black/25 border border-white/15" rows={3}
           maxLength={2000} value={goal} onChange={event => setGoal(event.target.value)}

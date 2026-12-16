@@ -2,6 +2,7 @@ import { CONFIG } from '@/lib/config';
 import { hasSessionCapability } from '@/lib/session/capability';
 import { readBuildDownload } from '@/lib/build/artifacts';
 import { findBuildWorkspace } from '@/lib/build/workspace';
+import { durableBuildDownload } from '@/lib/agent-loop/durable-verify';
 
 export async function GET(
   request: Request,
@@ -22,7 +23,7 @@ export async function GET(
   const root = findBuildWorkspace(sessionId);
   if (!root) return Response.json({ error: 'Session not found' }, { status: 404 });
   try {
-    const artifact = readBuildDownload(root, buildId, format);
+    const artifact = durableBuildDownload(sessionId,buildId,format) ?? readBuildDownload(root, buildId, format);
     return new Response(new Uint8Array(artifact.content), {
       headers: {
         'Content-Type': artifact.mediaType,

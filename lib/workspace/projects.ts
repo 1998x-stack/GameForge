@@ -5,6 +5,7 @@ import { validateWorkspacePath } from '@/lib/security/validation';
 import { readLatestBuild, readBuildDownload } from '@/lib/build/artifacts';
 import { loadLoopState } from '@/lib/agent-loop/state';
 import { latestAttempt } from '@/lib/build/attempts';
+import { durableMetadata, durableBuildDownload } from '@/lib/agent-loop/durable-verify';
 
 const base = path.join(process.cwd(), 'user_space');
 const titleLimit = 100;
@@ -86,8 +87,9 @@ export function projectDetails(sessionId: string, root: string) {
   let workflowPhase;
   let workflowTime = 0;
   try {
-    workflowPhase = loadLoopState(root)?.phase;
-    if (workflowPhase) workflowTime = modified('output/agent-loop/state.json');
+    const durable=durableMetadata(sessionId);
+    workflowPhase = durable ? durable.run.phase : loadLoopState(root)?.phase;
+    if (workflowPhase) workflowTime = durable?.run.createdAt ?? modified('output/agent-loop/state.json');
   } catch {
     // A damaged checkpoint must not hide editable source.
   }
@@ -120,7 +122,10 @@ export function projectSummary(sessionId: string) {
   if (!visible) return null;
   let buildId: string | undefined;
   try {
-    const manifest = readLatestBuild(root);
+    const durable=durableMetadata(sessionId);
+    const visible=durable && (['awaiting-approval','accepted'].includes(durable.run.phase)?durable.run:durable.accepted);
+    if (visible?.buildId && durableBuildDownload(sessionId,visible.buildId,'html')) buildId=visible.buildId;
+    const manifest = buildId ? null : readLatestBuild(root);
     if (manifest) {
       readBuildDownload(root, manifest.buildId, 'html');
       buildId = manifest.buildId;

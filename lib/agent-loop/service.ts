@@ -2,6 +2,7 @@ import type { AgentConfig } from '@/lib/agent/types';
 import { advanceLoop, beginLoop, finishLoop, type LoopStartOptions } from './engine';
 import { createProductionLoopDriver } from './adapter';
 import { CONFIG } from '@/lib/config';
+import { durableOwnsWorkspace } from './durable-verify';
 import { appendLoopEvent, isTerminal, saveLoopState, loadLoopState, type LoopState } from './state';
 
 // Next may load separate route bundles within the same Node process.
@@ -32,6 +33,7 @@ export type AgentLoopAction =
 export async function executeAgentLoop(
   root: string, command: AgentLoopAction, config?: AgentConfig,
 ): Promise<string> {
+  if (durableOwnsWorkspace(root)) return JSON.stringify({error:'Durable Verify owns this project; use the Forge command service'});
   if (active.has(root)) return JSON.stringify({ error: 'Agent loop is busy for this workspace' });
   active.set(root, new AbortController());
   try {
@@ -54,6 +56,7 @@ export async function executeAgentLoop(
  * session-capability-protected user endpoint calls them.
  */
 export function executeHumanLoopDecision(root: string, action: 'approve'|'cancel'): string {
+  if (durableOwnsWorkspace(root)) throw new Error('Durable Verify requires the Forge command service');
   if (active.has(root)) throw new Error('Agent loop is busy; decision deferred');
   active.set(root, new AbortController());
   try {
@@ -77,6 +80,7 @@ export function launchRun(root: string, options: {
   goal?: string;
   config?: AgentConfig;
 }, driverFactory = createProductionLoopDriver) {
+  if (durableOwnsWorkspace(root)) throw new Error('Durable Verify owns this project');
   if (active.has(root) || active.size >= CONFIG.forge.maxConcurrent) {
     throw new Error('Runner busy');
   }

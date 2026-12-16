@@ -29,4 +29,7 @@ jobs:
         env:
           AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
       - name: Require automatic zero-model-call recovery after process interruption
+        env:
+          AI_GAME_DURABLE_VERIFY: '1'
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
         run: node scripts/forge-recovery-smoke.mjs

@@ -36,7 +36,7 @@ function bounded(value: number | undefined, fallback: number, min: number, max: 
   }
   return result;
 }
-function loadDesign(root: string): { serialized: string; contract: GameTestContract } {
+export function loadDesign(root: string): { serialized: string; contract: GameTestContract } {
   const filename = validateWorkspacePath('game.design.json', root, true);
   if (!fs.existsSync(filename) || !fs.lstatSync(filename).isFile() || fs.statSync(filename).size > CONFIG.forge.maxDesignBytes) {
     throw new Error('An existing, bounded game.design.json is required');
@@ -56,7 +56,7 @@ function loadDesign(root: string): { serialized: string; contract: GameTestContr
   return { serialized: JSON.stringify(document), contract };
 }
 // Match the exact top-level inputs consumed by the Canvas packager.
-function inputsDigest(root: string): string {
+export function inputsDigest(root: string): string {
   const entries: [string, string][] = [];
   let assetBytes = 0;
   for (const folder of ['scripts', 'assets']) {

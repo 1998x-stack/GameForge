@@ -11,6 +11,7 @@ import { parseGameDesignDocument } from '@/lib/game-design/gdd';
 import { compileGameDesign } from '@/lib/game-design/compiler';
 import { loadGameTemplate } from '@/lib/game-design/registry';
 import type { QualityReport } from '@/lib/runtime/quality-evaluator';
+import { approveDurableVerify, cancelDurableVerify, durableMetadata, durableReport, durableVerifyEnabled, enqueueDurableVerify, readDurableProject } from '@/lib/agent-loop/durable-verify';
 
 type Context = { params: { sessionId: string } };
 const json = (data: unknown, status = 200) => Response.json(data, {
@@ -44,11 +45,12 @@ export async function GET(request: Request, { params }: Context) {
   try {
     const root = authorize(request, params.sessionId);
     if (typeof root !== 'string') return root;
-    const state = loadLoopState(root);
     const args = new URL(request.url).searchParams;
     const reportId = args.get('report');
     if (reportId) {
       if (!CONFIG.validation.uuidPattern.test(reportId)) return error('Invalid report', 400);
+      const persisted = durableReport(params.sessionId, reportId);
+      if (persisted) return args.has('screenshot') ? error('Screenshot unavailable', 404) : json(persisted);
       const filename = validateWorkspacePath('output/playtests/' + reportId + '.json', root, true);
       const evidence = readJson(filename, CONFIG.forge.maxReportBytes) as QualityReport;
       if (evidence.runId !== reportId) return error('Evidence unavailable', 404);
@@ -69,6 +71,10 @@ export async function GET(request: Request, { params }: Context) {
     const designFile = path.join(root, 'game.design.json');
     const design = fs.existsSync(designFile)
       ? parseGameDesignDocument(readJson(designFile, CONFIG.forge.maxDesignBytes)) : null;
+    const durable = readDurableProject(params.sessionId);
+    if (durable) return json({ ...durable, history:[...durable.history,...recentRuns(root)],
+      hasSource:!!readLoopSource(root).trim(), design:design && {title:design.title,acceptance:design.acceptance,coverage:compileGameDesign(design).coverage} });
+    const state = loadLoopState(root);
     let report: QualityReport | null = null;
     if (state?.reportId && CONFIG.validation.uuidPattern.test(state.reportId)) {
       const file = validateWorkspacePath('output/playtests/' + state.reportId + '.json', root, true);
@@ -95,7 +101,25 @@ export async function POST(request: Request, { params }: Context) {
     if (typeof root !== 'string') return root;
     const body = await request.json();
     const { action } = body;
-    const state = loadLoopState(root);
+    const durable = durableMetadata(params.sessionId);
+    const state = durable ? null : loadLoopState(root);
+    if (durable || (durableVerifyEnabled() && action==='verify')) {
+      if (!durableVerifyEnabled()) return error('Durable Verify is paused.',503);
+      if (action==='verify') {
+        if (!durable && ((state?.id??null)!==body.runId || (state && !isTerminal(state.phase)) || isRunning(root))) return error('Finish the legacy run first.');
+        try { imageReference(process.env.AI_GAME_SANDBOX_IMAGE); }
+        catch { return error('Isolated testing unavailable. Configure a pinned Docker image before starting.',503); }
+        if (typeof body.commandId!=='string' || !('expectedDurableRunId' in body) || !('expectedRevision' in body)) return error('Refresh for durable command identity.',400);
+        const started=enqueueDurableVerify(params.sessionId,root,body.commandId,body.expectedDurableRunId,body.expectedRevision);
+        return json({id:started.runId},202);
+      }
+      if (action==='approve') {
+        if (body.reviewed!==true) return error('Review required.');
+        return json(approveDurableVerify(params.sessionId,root,body));
+      }
+      if (action==='stop' || action==='cancel') return json(cancelDurableVerify(params.sessionId,body));
+      return error('Durable Verify owns this project. Automatic recovery needs no resume command; development is not enabled yet.');
+    }
     if ((state?.id ?? null) !== body.runId) return error('Run changed. Refresh before continuing.');
     if (action === 'stop') {
       stopRun(root);

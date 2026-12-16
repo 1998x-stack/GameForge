@@ -22,6 +22,7 @@ export const CONFIG = {
     maxDesignBytes: 64_000,
     maxConcurrent: 3,
     modelTimeoutMs: 60_000,
+    durable: { leaseMs: 30_000, heartbeatMs: 10_000, pollMs: 250, maxInputFiles: 256 },
   },
   // ── Agent loop ──
   agent: {

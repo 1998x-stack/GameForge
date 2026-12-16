@@ -5,6 +5,7 @@ import { hasSessionCapability } from '@/lib/session/capability';
 import { getWorkspace, restoreWorkspace } from '@/lib/workspace/manager';
 import { executeHumanLoopDecision } from '@/lib/agent-loop/service';
 import { loadLoopState } from '@/lib/agent-loop/state';
+import { readDurableProject } from '@/lib/agent-loop/durable-verify';
 
 async function authorizedWorkspace(sessionId: string): Promise<string | null> {
   const registered = getWorkspace(sessionId);
@@ -35,7 +36,7 @@ export async function GET(request: Request, { params }: { params: { sessionId: s
   try {
     const root = await authorizedWorkspace(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
-    return Response.json({ state: loadLoopState(root) });
+    return Response.json({ state: readDurableProject(params.sessionId)?.state ?? loadLoopState(root) });
   } catch {
     return Response.json({ error: 'Unable to load workflow' }, { status: 500 });
   }

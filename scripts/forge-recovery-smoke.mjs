@@ -17,10 +17,15 @@ const realDocker = execFileSync('which', ['docker'], { encoding: 'utf8' }).trim(
 execFileSync(realDocker, ['image', 'inspect', process.env.AI_GAME_SANDBOX_IMAGE], { stdio: 'ignore' });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-'));
 const marker = path.join(root, 'testing-dispatch.json');
+const durable = process.env.AI_GAME_DURABLE_VERIFY === '1';
+const privateRoot = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-private-')) : null;
+const workerEntry = path.resolve('scripts/forge-worker.mjs');
+if (durable) assert.match(process.env.AI_GAME_RELEASE_SHA ?? '', /^[a-f0-9]{40}$/);
 const shimDir = path.join(root, 'bin');
 const secret = randomUUID();
 const host = '127.0.0.1';
-let server, browser, origin;
+let server, worker, browser, origin;
+const durableEnv = durable ? { AI_GAME_DURABLE_ROOT: privateRoot } : {};
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 // A test-only Docker executable intercepts the first dispatch BEFORE launching a
@@ -57,7 +62,7 @@ async function until(description, timeoutMs, read) {
 async function start(port, intercept) {
   server = spawn(process.execPath, [path.resolve('node_modules/next/dist/bin/next'), 'start', '-H', host, '-p', String(port)], {
     cwd: root, detached: true,
-    env: { ...process.env, NODE_ENV: 'production', AI_GAME_SESSION_SECRET: secret,
+    env: { ...process.env, ...durableEnv, NODE_ENV: 'production', AI_GAME_SESSION_SECRET: secret,
       AI_GAME_SANDBOX_MODE: 'required', NEXT_TELEMETRY_DISABLED: '1',
       PATH: intercept ? shimDir + path.delimiter + process.env.PATH : process.env.PATH },
     stdio: ['ignore', 'ignore', 'inherit'],
@@ -68,10 +73,16 @@ async function start(port, intercept) {
     catch { return false; }
   });
 }
-async function killServer() {
-  if (!server || server.exitCode !== null || server.signalCode) return;
-  const exit = once(server, 'exit');
-  process.kill(-server.pid, 'SIGKILL');
+function startWorker(intercept) {
+  if (!durable) return;
+  worker=spawn(process.execPath,['--experimental-strip-types',workerEntry],{cwd:root,detached:true,
+    env:{...process.env,...durableEnv,NODE_ENV:'production',AI_GAME_SANDBOX_MODE:'required',
+      PATH:intercept?shimDir+path.delimiter+process.env.PATH:process.env.PATH},stdio:['ignore','inherit','inherit']});
+}
+async function killProcess(child) {
+  if (!child || child.exitCode !== null || child.signalCode) return;
+  const exit = once(child, 'exit');
+  process.kill(-child.pid, 'SIGKILL');
   const [code, signal] = await exit;
   assert.equal(code, null);
   assert.equal(signal, 'SIGKILL');
@@ -96,7 +107,8 @@ try {
   origin = 'http://' + host + ':' + port;
   listener.close();
   await once(listener, 'close');
-  await start(port, true);
+  await start(port, !durable);
+  startWorker(true);
   browser = await chromium.launch();
   const page = await browser.newPage();
   await page.goto(origin);
@@ -104,12 +116,15 @@ try {
   assert.match(projectId, /^[a-f0-9-]{36}$/);
   const endpoint = '/api/forge/' + projectId;
   await request(page, endpoint, 'POST', {action:'prepare', template:'snake', runId:null});
-  const {id: runId} = await request(page, endpoint, 'POST', {action:'verify', runId:null}, 202);
+  const verifyCommand={action:'verify',runId:null,commandId:randomUUID(),expectedDurableRunId:null,expectedRevision:null};
+  const {id: runId} = await request(page, endpoint, 'POST', verifyCommand, 202);
+  if (durable) assert.equal((await request(page,endpoint,'POST',verifyCommand,202)).id,runId);
   const dispatch = await until('testing dispatch barrier', 20000, () => fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')));
   staging = dispatch.staging;
   const workspace = path.join(root, 'user_space', projectId);
   const source = path.join(workspace, 'scripts/game.js');
-  const checkpoint = JSON.parse(fs.readFileSync(path.join(workspace, 'output/agent-loop/state.json'), 'utf8'));
+  const checkpoint = durable ? (await request(page,endpoint)).state : JSON.parse(fs.readFileSync(path.join(workspace, 'output/agent-loop/state.json'), 'utf8'));
+  if (durable) assert.equal(checkpoint.durable,true);
   assert.equal(checkpoint.id, runId);
   assert.equal(checkpoint.phase, 'testing');
   assert.equal(checkpoint.verifyOnly, true);
@@ -117,9 +132,11 @@ try {
   assert.ok(checkpoint.buildId);
   const before = {projectId, runId, buildId:checkpoint.buildId, sourceSha:hash(source), deadlineAt:checkpoint.deadlineAt};
   evidence('testing-checkpoint', before);
-  await killServer();
-  evidence('process-interrupted', {projectId, runId, signal:'SIGKILL', boundary:'before-container-launch'});
+  await killProcess(worker);
+  await killProcess(server);
+  evidence('process-interrupted', {projectId, runId, signal:'SIGKILL', boundary:'before-container-launch',independentWorker:durable});
   await start(port, false);
+  startWorker(false);
   const reopened = await browser.newPage({storageState:await page.context().storageState()});
   await reopened.goto(origin + '/?session=' + projectId + '&view=forge');
   assert.ok((await request(reopened, '/api/projects')).projects.some(project => project.sessionId === projectId));
@@ -137,6 +154,7 @@ try {
   assert.equal(current.state?.phase, 'awaiting-approval', 'DURABLE_VERIFY_NOT_RECOVERED');
   assert.equal(current.state.id, runId);
   assert.equal(current.state.deadlineAt, before.deadlineAt);
+  assert.equal(current.state.buildId,before.buildId);
   assert.equal(current.state.modelCalls, 0);
   assert.equal(hash(source), before.sourceSha);
   assert.equal(current.report?.status, 'passed');
@@ -144,12 +162,39 @@ try {
   assert.equal(current.state.tests[0].buildId, current.state.buildId);
   assert.ok(!current.running);
   evidence('recovery-verified', {projectId, runId, buildId:current.state.buildId, reportId:current.state.reportId});
+  if (durable) {
+    assert.ok(current.state.events.some(event=>event.detail.includes('claimed')&&event.detail.includes('\"epoch\":2')),'Takeover epoch must advance');
+    const candidate=current.state;
+    const approval={action:'approve',runId,commandId:randomUUID(),expectedRevision:candidate.revision,
+      candidateBuildId:candidate.buildId,reportId:candidate.reportId,reviewed:true};
+    await request(reopened,endpoint,'POST',{...approval,candidateBuildId:randomUUID()},409);
+    await request(reopened,'/api/game-loop/'+projectId,'POST',{action:'approve'},409);
+    const accepted=await request(reopened,endpoint,'POST',approval,200);
+    assert.equal(accepted.phase,'accepted');
+    assert.deepEqual(await request(reopened,endpoint,'POST',approval,200),accepted);
+    const preview=await reopened.evaluate(async url=>{const response=await fetch(url); if(!response.ok)throw new Error('Preview unavailable');return response.text();},'/api/preview/'+projectId);
+    assert.equal(createHash('sha256').update(preview).digest('hex'),candidate.htmlSha);
+    assert.equal((await request(reopened,endpoint)).state.phase,'accepted');
+    // Keep the next candidate queued while checking the accepted pointer.
+    await killProcess(worker);
+    const nextCommand={action:'verify',runId,expectedDurableRunId:runId,expectedRevision:accepted.revision,commandId:randomUUID()};
+    const next=await request(reopened,endpoint,'POST',nextCommand,202);
+    assert.notEqual(next.id,runId);
+    const stillAccepted=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Accepted preview unavailable');return response.text();},'/api/preview/'+projectId);
+    assert.equal(createHash('sha256').update(stillAccepted).digest('hex'),candidate.htmlSha);
+    await request(reopened,endpoint,'POST',{...approval,commandId:randomUUID()},409);
+    const prior=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Prior download unavailable');return response.text();},'/api/builds/'+projectId+'/'+candidate.buildId+'/download?format=html');
+    assert.equal(createHash('sha256').update(prior).digest('hex'),candidate.htmlSha);
+    evidence('durable-approval-verified',{projectId,runId,buildId:candidate.buildId,nextRunId:next.id});
+  }
 } finally {
   await browser?.close();
-  await killServer();
+  await killProcess(worker);
+  await killProcess(server);
   // The intercepted dispatch never starts Docker. Remove only its private staging directory.
   if (staging && path.dirname(staging).startsWith(path.join(os.tmpdir(), 'ai-game-sandbox-')) && path.basename(staging) === 'input') {
     fs.rmSync(path.dirname(staging), {recursive:true, force:true});
   }
   fs.rmSync(root, {recursive:true, force:true});
+  if (privateRoot) fs.rmSync(privateRoot,{recursive:true,force:true});
 }

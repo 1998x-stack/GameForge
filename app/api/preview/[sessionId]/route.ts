@@ -3,6 +3,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { NextResponse } from 'next/server';
 import { hasSessionCapability } from '@/lib/session/capability';
+import { durablePreview } from '@/lib/agent-loop/durable-verify';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,7 +41,7 @@ export async function GET(
 
     let html: string;
     try {
-      html = await fs.readFile(outputPath, 'utf-8');
+      html = durablePreview(sessionId) ?? await fs.readFile(outputPath, 'utf-8');
     } catch {
       if (workspace) {
         return new NextResponse('Build output not found. Run a build first.', {

@@ -166,3 +166,29 @@ test('invalid evidence rolls back atomically; worker failure is bounded and term
   assert.throws(() => store.complete(completion(lease, {contractSha})), /stale lease/i);
   assert.equal(store.events(run.runId).filter(event => event.kind === 'step-failed').length, 1);
 });
+
+
+test('human approval binds exact evidence; accepted pointer survives a new candidate', t => {
+  const {store}=fixture(t);
+  const first=store.createVerify(command({expectedRunId:null,expectedRevision:null}));
+  store.complete(completion(store.claim('worker',10000),{contractSha}));
+  const buildId=randomUUID(),reportId=randomUUID();
+  store.complete(completion(store.claim('worker',10000),{buildId,htmlSha}));
+  store.complete(completion(store.claim('worker',10000),{reportId,reportSha,reportStatus:'passed'}));
+  const candidate=store.complete(completion(store.claim('worker',10000)));
+  const approval={projectId,commandId:randomUUID(),runId:first.runId,expectedRevision:candidate.revision,buildId,reportId,inputSha,htmlSha,reportSha,reviewed:true};
+  assert.throws(()=>store.approve({...approval,reviewed:false}),/review required/i);
+  assert.throws(()=>store.approve({...approval,buildId:randomUUID()}),/candidate identity/i);
+  assert.throws(()=>store.approve({...approval,expectedRevision:0}),/candidate identity/i);
+  const accepted=store.approve(approval);
+  assert.equal(accepted.phase,'accepted');
+  assert.deepEqual(store.approve(approval),accepted);
+  assert.deepEqual(store.acceptedRun(projectId),accepted);
+  assert.throws(()=>store.createVerify(command({expectedRunId:null,expectedRevision:null})),/revision changed/i);
+  const second=store.createVerify(command({expectedRunId:first.runId,expectedRevision:accepted.revision}));
+  assert.notEqual(second.runId,first.runId);
+  assert.deepEqual(store.acceptedRun(projectId),accepted);
+  assert.deepEqual(store.approve(approval),accepted);
+  assert.throws(()=>store.approve({...approval,commandId:randomUUID()}),/candidate identity/i);
+  assert.equal(store.latestRun(projectId).runId,second.runId);
+});
