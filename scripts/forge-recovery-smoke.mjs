@@ -23,7 +23,8 @@ const workerEntry = path.resolve('scripts/forge-worker.mjs');
 if (durable) assert.match(process.env.AI_GAME_RELEASE_SHA ?? '', /^[a-f0-9]{40}$/);
 const shimDir = path.join(root, 'bin');
 const secret = randomUUID();
-const host = '127.0.0.1';
+// Use Next's canonical localhost URL so the legacy strict origin guard is exercised.
+const host = 'localhost';
 let server, worker, browser, origin;
 const durableEnv = durable ? { AI_GAME_DURABLE_ROOT: privateRoot } : {};
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -168,7 +169,12 @@ try {
     const approval={action:'approve',runId,commandId:randomUUID(),expectedRevision:candidate.revision,
       candidateBuildId:candidate.buildId,reportId:candidate.reportId,reviewed:true};
     await request(reopened,endpoint,'POST',{...approval,candidateBuildId:randomUUID()},409);
-    await request(reopened,'/api/game-loop/'+projectId,'POST',{action:'approve'},409);
+    const legacy=await request(reopened,'/api/game-loop/'+projectId,'POST',{action:'approve'},409);
+    assert.match(legacy.error,/Durable Verify requires the Forge command service/);
+    const unauthorized=await browser.newPage();
+    await unauthorized.goto(origin);
+    await request(unauthorized,'/api/game-loop/'+projectId,'POST',{action:'approve'},403);
+    await unauthorized.close();
     const accepted=await request(reopened,endpoint,'POST',approval,200);
     assert.equal(accepted.phase,'accepted');
     assert.deepEqual(await request(reopened,endpoint,'POST',approval,200),accepted);
