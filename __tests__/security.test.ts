@@ -36,7 +36,7 @@ describe('security validation', () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-game-deep-outside-'));
     try {
       expect(validateWorkspacePath('levels/first/scene.js', root, true))
-        .toBe(path.join(root, 'levels', 'first', 'scene.js'));
+        .toBe(path.join(fs.realpathSync(root), 'levels', 'first', 'scene.js'));
       fs.symlinkSync(outside, path.join(root, 'linked'));
       expect(() => validateWorkspacePath('linked/first/scene.js', root)).toThrow();
       expect(() => validateWorkspacePath('linked/first/scene.js', root, true)).toThrow();

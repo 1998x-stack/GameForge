@@ -5,6 +5,17 @@
 // Import from this file instead of hardcoding values.
 
 export const CONFIG = {
+  forge: {
+    templates: ['snake', 'breakout', '2048', 'tetris'] as const,
+    pollMs: 1200,
+    maxSteps: 24,
+    historyLimit: 12,
+    maxScreenshotBytes: 512_000,
+    maxReportBytes: 2_000_000,
+    maxDesignBytes: 64_000,
+    maxConcurrent: 3,
+    modelTimeoutMs: 60_000,
+  },
   // ── Agent loop ──
   agent: {
     maxIterations: 10,

@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { trackBuild } from './attempts';
+import { validateWorkspacePath } from '@/lib/security/validation';
 import { parse } from 'acorn';
 import { CONFIG } from '@/lib/config';
 import { storeBuildArtifact } from './artifacts';
@@ -75,6 +77,14 @@ function writeFallbackOutput(outputDir: string, error: string): BuildResult {
 }
 
 export function buildGame(workspacePath: string): BuildResult {
+  try {
+    return trackBuild(workspacePath, () => packageGame(workspacePath));
+  } catch {
+    return writeFallbackOutput(path.join(workspacePath, 'output'), 'Unable to record build attempt');
+  }
+}
+
+function packageGame(workspacePath: string): BuildResult {
   const errors: string[] = [];
   const scriptsDir = path.join(workspacePath, 'scripts');
   const assetsDir = path.join(workspacePath, 'assets');
@@ -185,7 +195,23 @@ export function buildGame(workspacePath: string): BuildResult {
   }
 
   const errorScript = '<script>window.addEventListener(\'error\',function(e){window.parent.postMessage({type:\'game-error\',message:e.message,source:e.filename,lineno:e.lineno,colno:e.colno},\'*\')});</script>';
-  const initScript = assetScriptBlock + '<script type="module">' + gameScriptBlock + '\nwindow.parent.postMessage({type:\'game-ready\'},\'*\');</script>';
+  // Opaque sandbox origins cannot use persistent browser storage. Keep scores
+  // within this page only, without granting the preview access to studio data.
+  const storageFallback = `<script>(() => {
+    for (const name of ['localStorage', 'sessionStorage']) {
+      try { if (window[name]) continue; } catch {}
+      const values = new Map();
+      Object.defineProperty(window, name, { configurable: true, value: {
+        get length() { return values.size; },
+        getItem(key) { return values.get(String(key)) ?? null; },
+        setItem(key, value) { values.set(String(key), String(value)); },
+        removeItem(key) { values.delete(String(key)); },
+        key(i) { return Array.from(values.keys())[i] ?? null; },
+        clear() { values.clear(); }
+      } });
+    }
+  })();</script>`;
+  const initScript = storageFallback + assetScriptBlock + '<script type="module">' + gameScriptBlock + '\nwindow.parent.postMessage({type:\'game-ready\'},\'*\');</script>';
 
   const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI Game</title><style>body{margin:0;overflow:hidden;background:#000}canvas{display:block}</style></head><body><canvas id="gameCanvas"></canvas>' + errorScript + initScript + '</body></html>';
 
@@ -196,13 +222,15 @@ export function buildGame(workspacePath: string): BuildResult {
   const buildId = crypto.randomUUID();
   try {
     if (errors.length > 0) return { html, outputPath, errors, success: false, buildId };
-    const stagingDir = path.join(outputDir, '.staging', buildId);
+    const stagingDir = validateWorkspacePath('output/.staging/' + buildId, workspacePath, true);
     const stagingPath = path.join(stagingDir, 'index.html');
     fs.mkdirSync(stagingDir, { recursive: true });
-    fs.writeFileSync(stagingPath, html, 'utf-8');
-    fs.renameSync(stagingPath, outputPath);
+    fs.writeFileSync(stagingPath, html, { flag: 'wx' });
     storeBuildArtifact(workspacePath, html, '2d', buildId);
-    fs.writeFileSync(path.join(outputDir, 'build-manifest.json'), JSON.stringify({ buildId, createdAt: new Date().toISOString() }), 'utf-8');
+    const stagedManifest = path.join(stagingDir, 'manifest.json');
+    fs.writeFileSync(stagedManifest, JSON.stringify({ buildId, createdAt: new Date().toISOString() }), { flag: 'wx' });
+    fs.renameSync(stagedManifest, path.join(outputDir, 'build-manifest.json'));
+    fs.renameSync(stagingPath, outputPath);
   } catch (e) {
     errors.push(`Failed to write output file: ${(e as Error).message}`);
   }

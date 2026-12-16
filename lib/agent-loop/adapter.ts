@@ -1,3 +1,4 @@
+import { CONFIG } from '@/lib/config';
 import OpenAI from 'openai';
 import { buildGame } from '@/lib/build/packager';
 import { runGameQuality } from '@/lib/runtime/quality-runner';
@@ -17,7 +18,7 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
       const client = new OpenAI({
         apiKey: config.apiKey,
         baseURL: config.baseUrl || 'https://api.deepseek.com',
-        timeout: 12_000, maxRetries: 0,
+        timeout: CONFIG.forge.modelTimeoutMs, maxRetries: 0,
       });
       const system = [
         'You implement a standalone HTML5 Canvas game in one scripts/game.js file.',
@@ -41,9 +42,13 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
           { role: 'user', content: prompt }],
         max_tokens: 4500,
         temperature: 0.2,
-      }, { signal: input.signal });
+      }, { signal: input.signal }).catch(() => {
+        throw new Error(input.signal?.aborted ? 'Generation stopped' :
+          'DeepSeek request failed. Check credentials, connection and provider limits.');
+      });
       const source = stripFence(result.choices[0]?.message?.content || '');
       if (!source || source.length > 120_000) throw new Error('Empty or oversized model source');
+      if (config.apiKey && source.includes(config.apiKey)) throw new Error('Unsafe model output');
       const usage = result.usage?.total_tokens;
       // Providers may omit usage: conservatively estimate to avoid free retry loops.
       const tokens = usage && Number.isSafeInteger(usage) && usage > 0
@@ -52,10 +57,10 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
     },
     async build() {
       const result = buildGame(root);
-      return { success: result.success === true, errors: result.errors, html: result.html };
+      return { success: result.success === true, buildId: result.buildId, errors: result.errors, html: result.html };
     },
     async test(html, contract) {
-      const result = await runGameQuality({ workspaceRoot: root, html, contract });
+      const result = await runGameQuality({ workspaceRoot: root, html, contract, captureFailures: true });
       return {
         report: { status: result.report.status, runId: result.report.runId,
           contractSha256: result.report.contractSha256 },

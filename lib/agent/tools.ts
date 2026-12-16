@@ -273,8 +273,18 @@ async function readFileHandler(args: Record<string, unknown>, root: string) {
   }
   return result.join('\n');
 }
+function editableFile(file: string, root: string) {
+  validatePath(file, root);
+  const target = validateWorkspacePath(file, root, true);
+  const relative = path.relative(fs.realpathSync(root), target);
+  if (relative.split(path.sep)[0].toLowerCase() === 'output' ||
+      ['agent.md', 'session.jsonl'].includes(relative.toLowerCase())) {
+    throw new Error('This file is managed by the studio');
+  }
+  return target;
+}
 async function writeFileHandler(args: Record<string, unknown>, root: string) {
-  const p = validatePath(String(args.path), root);
+  const p = editableFile(String(args.path), root);
   const overwrite = args.overwrite === true;
   if (!overwrite && fs.existsSync(p)) {
     throw new Error(
@@ -290,7 +300,7 @@ async function writeFileHandler(args: Record<string, unknown>, root: string) {
   return `Successfully wrote ${p}`;
 }
 async function editFileHandler(args: Record<string, unknown>, root: string) {
-  const p = validatePath(String(args.path), root);
+  const p = editableFile(String(args.path), root);
   const oldStr = String(args.old_str);
   const newStr = String(args.new_str);
   const cur = fs.readFileSync(p, 'utf-8');

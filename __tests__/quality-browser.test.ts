@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -126,4 +126,36 @@ describe.skipIf(!enabled)('real Chromium game contract smoke', () => {
     expect(finishLoop(root, 'approve').phase).toBe('accepted');
   });
 
+
+  it('feeds a real failed browser check to a second developer attempt and waits for review', async () => {
+    const { launchRun, isRunning } = await import('@/lib/agent-loop/service');
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    const { loadLoopState } = await import('@/lib/agent-loop/state');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-repair-'));
+    dirs.push(root);
+    for (const folder of ['scripts', 'assets', 'output']) fs.mkdirSync(path.join(root, folder));
+    fs.copyFileSync('workspace/templates/snake/design.json', path.join(root, 'game.design.json'));
+    fs.copyFileSync('workspace/lib/utils.js', path.join(root, 'scripts/utils.js'));
+    const source = fs.readFileSync('workspace/templates/snake/game.js', 'utf8');
+    const config = { provider: 'deepseek' as const, model: 'fixture', apiKey: 'offline-secret' };
+    const driver = createProductionLoopDriver(root, config);
+    const failures: string[] = [];
+    driver.generate = async input => {
+      failures.push(input.failure);
+      return { tokens: 200, source: input.attempt === 1
+        ? 'window.__GAME_TEST__ = {getState: () => ({phase:"stuck"})};' : source };
+    };
+    launchRun(root, { mode: 'develop', goal: 'Fix the start key', config }, () => driver);
+    expect(() => launchRun(root, { mode: 'verify' })).toThrow(/busy/);
+    await vi.waitFor(() => expect(isRunning(root)).toBe(false), { timeout: 20000 });
+    const state = loadLoopState(root)!;
+    expect(state.phase, JSON.stringify(state.events)).toBe('awaiting-approval');
+    expect(failures).toHaveLength(2);
+    expect(failures[1]).toContain('stuck');
+    expect(state.modelCalls).toBe(2);
+    expect(JSON.stringify(state)).not.toContain(config.apiKey);
+    const files = fs.readdirSync(path.join(root, 'output/playtests'));
+    expect(files.filter(name => name.endsWith('.json'))).toHaveLength(2);
+    expect(files.some(name => name.endsWith('.jpg'))).toBe(true);
+  }, 25000);
 });

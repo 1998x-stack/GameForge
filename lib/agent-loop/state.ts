@@ -1,4 +1,6 @@
 import fs from 'fs';
+import { CONFIG } from '@/lib/config';
+import { validateWorkspacePath } from '@/lib/security/validation';
 import path from 'path';
 import crypto from 'crypto';
 
@@ -24,7 +26,13 @@ export interface LoopState {
   tokenBudget: number;
   baselineSha: string;
   activeSha: string;
+  verifyOnly?: boolean;
+  buildId?: string;
+  inputsSha?: string;
+  htmlSha?: string;
+  reportSha?: string;
   contractSha?: string;
+  tests?: { reportId: string; buildId: string; status: string }[];
   reportId?: string;
   reportPath?: string;
   lastFailure?: string;
@@ -39,9 +47,9 @@ const DIR = 'output/agent-loop';
 export const sha256 = (value: string) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 export function loopPaths(root: string) {
   return {
-    state: path.join(root, DIR, 'state.json'),
-    backup: path.join(root, DIR, 'baseline-game.js'),
-    source: path.join(root, 'scripts', 'game.js'),
+    state: validateWorkspacePath(DIR + '/state.json', root, true),
+    backup: validateWorkspacePath(DIR + '/baseline-game.js', root, true),
+    source: validateWorkspacePath('scripts/game.js', root, true),
   };
 }
 export function appendLoopEvent(state: LoopState, phase: LoopPhase, detail: string): void {
@@ -72,11 +80,18 @@ export function loadLoopState(root: string): LoopState | null {
   const state = value as LoopState;
   if (state.schemaVersion !== 1 || !/^[0-9a-f-]{36}$/i.test(state.id) ||
       !phases.has(state.phase) ||
+      (state.verifyOnly !== undefined && typeof state.verifyOnly !== 'boolean') ||
+      !Number.isSafeInteger(state.maxAttempts) || state.maxAttempts < 1 || state.maxAttempts > 3 ||
+      !Number.isSafeInteger(state.maxModelCalls) || state.maxModelCalls < (state.verifyOnly ? 0 : 1) ||
+      state.maxModelCalls > state.maxAttempts || state.modelCalls > state.maxModelCalls ||
+      state.attempt > state.maxAttempts || !Number.isFinite(Date.parse(state.createdAt)) ||
+      !Number.isFinite(Date.parse(state.deadlineAt)) || Date.parse(state.deadlineAt) <= Date.parse(state.createdAt) ||
+      Date.parse(state.deadlineAt) - Date.parse(state.createdAt) > 10 * 60_000 ||
       !Number.isSafeInteger(state.attempt) || state.attempt < 0 || state.attempt > 3 ||
       !Number.isSafeInteger(state.modelCalls) || state.modelCalls < 0 || state.modelCalls > 3 ||
       (state.generationReserved !== undefined && typeof state.generationReserved !== 'boolean') ||
-      !Number.isFinite(state.tokensUsed) || state.tokensUsed < 0 ||
-      !Number.isFinite(state.tokenBudget) || state.tokenBudget < 1000 ||
+      !Number.isSafeInteger(state.tokensUsed) || state.tokensUsed < 0 ||
+      !Number.isSafeInteger(state.tokenBudget) || state.tokensUsed > state.tokenBudget || state.tokenBudget > 20000 || state.tokenBudget < 1000 ||
       !/^[a-f0-9]{64}$/.test(state.baselineSha) ||
       !/^[a-f0-9]{64}$/.test(state.activeSha) ||
       !Array.isArray(state.events) || state.events.length > 40) {
@@ -110,4 +125,34 @@ export function readLoopSource(root: string): string {
 }
 export function isTerminal(phase: LoopPhase): boolean {
   return ['accepted','needs-human','cancelled'].includes(phase);
+}
+
+
+export type RunSummary = Pick<LoopState, 'id' | 'phase' | 'goal' | 'createdAt' | 'buildId' | 'tests'>;
+
+// Archive only when superseded. The live checkpoint remains the single source
+// of truth until the owner explicitly starts another run.
+export function archiveRun(root: string, state: LoopState) {
+  if (!isTerminal(state.phase) || !CONFIG.validation.uuidPattern.test(state.id)) {
+    throw new Error('Only completed runs can be archived');
+  }
+  const file = validateWorkspacePath(DIR + '/runs/' + state.createdAt.replace(/[^0-9]/g, '') +
+    '-' + state.id + '.json', root, true);
+  atomicWrite(file, JSON.stringify(state));
+}
+
+export function recentRuns(root: string): RunSummary[] {
+  const dir = validateWorkspacePath(DIR + '/runs', root, true);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(name => /^\d+-[a-f0-9-]{36}\.json$/i.test(name))
+    .sort().reverse().slice(0, CONFIG.forge.historyLimit).flatMap(name => {
+      try {
+        const file = validateWorkspacePath(DIR + '/runs/' + name, root, true);
+        const stat = fs.lstatSync(file);
+        if (!stat.isFile() || stat.size > 32000) return [];
+        const { id, phase, goal, createdAt, buildId, tests } = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!isTerminal(phase) || typeof goal !== 'string' || !CONFIG.validation.uuidPattern.test(id)) return [];
+        return [{ id, phase, goal, createdAt, buildId, tests }];
+      } catch { return []; }
+    });
 }

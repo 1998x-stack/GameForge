@@ -1,12 +1,15 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import { CONFIG } from '@/lib/config';
+import { validateWorkspacePath } from '@/lib/security/validation';
+import { readBuildDownload, readLatestBuild, storeBuildArtifact } from '@/lib/build/artifacts';
 import { parse } from 'acorn';
 import { parseGameDesignDocument } from '@/lib/game-design/gdd';
 import { compileGameDesign } from '@/lib/game-design/compiler';
 import type { GameTestContract } from '@/lib/runtime/game-contract';
 import type { QualityReport } from '@/lib/runtime/quality-evaluator';
 import {
-  appendLoopEvent, isTerminal, loadLoopState, loopPaths, readLoopSource,
+  archiveRun, appendLoopEvent, isTerminal, loadLoopState, loopPaths, readLoopSource,
   saveLoopBaseline, saveLoopState, sha256, writeLoopSource,
   type LoopState,
 } from './state';
@@ -14,7 +17,7 @@ import {
 export interface LoopDriver {
   generate(input: { goal: string; current: string; design: string; failure: string;
     attempt: number; signal?: AbortSignal }): Promise<{ source: string; tokens: number }>;
-  build(): Promise<{ success: boolean; errors: string[]; html: string }>;
+  build(): Promise<{ success: boolean; errors: string[]; html: string; buildId?: string }>;
   test(html: string, contract: GameTestContract): Promise<{
     report: Pick<QualityReport,'status'|'runId'|'contractSha256'>; reportPath: string;
     summary: string;
@@ -34,8 +37,8 @@ function bounded(value: number | undefined, fallback: number, min: number, max: 
   return result;
 }
 function loadDesign(root: string): { serialized: string; contract: GameTestContract } {
-  const filename = root + '/game.design.json';
-  if (!fs.existsSync(filename) || fs.statSync(filename).size > 64_000) {
+  const filename = validateWorkspacePath('game.design.json', root, true);
+  if (!fs.existsSync(filename) || !fs.lstatSync(filename).isFile() || fs.statSync(filename).size > CONFIG.forge.maxDesignBytes) {
     throw new Error('An existing, bounded game.design.json is required');
   }
   const document = parseGameDesignDocument(JSON.parse(fs.readFileSync(filename, 'utf8')));
@@ -52,6 +55,57 @@ function loadDesign(root: string): { serialized: string; contract: GameTestContr
   }
   return { serialized: JSON.stringify(document), contract };
 }
+// Match the exact top-level inputs consumed by the Canvas packager.
+function inputsDigest(root: string): string {
+  const entries: [string, string][] = [];
+  let assetBytes = 0;
+  for (const folder of ['scripts', 'assets']) {
+    const dir = validateWorkspacePath(folder, root, true);
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (folder === 'scripts' && !name.endsWith('.js')) continue;
+      const key = folder + '/' + name;
+      const file = validateWorkspacePath(key, root, true);
+      const stat = fs.lstatSync(file);
+      if (stat.isDirectory() && folder === 'assets') continue;
+      if (!stat.isFile() || stat.size > (folder === 'scripts' ? CONFIG.build.maxScriptBytes : CONFIG.build.maxAssetBytes)) {
+        throw new Error('Invalid build input');
+      }
+      if (folder === 'assets') {
+        assetBytes += stat.size;
+        if (assetBytes > CONFIG.build.maxTotalAssetBytes) throw new Error('Asset budget exceeded');
+      }
+      entries.push([key, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')]);
+    }
+  }
+  return sha256(JSON.stringify([loadDesign(root).serialized, entries]));
+}
+
+function checkedHtml(root: string, s: LoopState) {
+  if (!s.buildId || inputsDigest(root) !== s.inputsSha || readLatestBuild(root)?.buildId !== s.buildId) {
+    throw new Error('Build inputs or current build changed. Verify again.');
+  }
+  const html = readBuildDownload(root, s.buildId, 'html').content.toString('utf8');
+  if (sha256(html) !== s.htmlSha) throw new Error('Build digest mismatch');
+  return html;
+}
+
+function reportDigest(root: string, s: LoopState) {
+  if (!s.reportId || s.reportPath !== 'output/playtests/' + s.reportId + '.json') {
+    throw new Error('Invalid report identity');
+  }
+  const file = validateWorkspacePath(s.reportPath, root, true);
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.size > CONFIG.forge.maxReportBytes) throw new Error('Invalid report');
+  const raw = fs.readFileSync(file, 'utf8');
+  const report = JSON.parse(raw) as QualityReport;
+  if (report.runId !== s.reportId || report.status !== 'passed' ||
+      report.gameSha256 !== s.htmlSha || report.contractSha256 !== s.contractSha) {
+    throw new Error('Report does not match the verified build');
+  }
+  return sha256(raw);
+}
+
 export function beginLoop(root: string, options: LoopStartOptions): LoopState {
   if (typeof options.goal !== 'string' || options.goal.trim().length < 8 ||
       options.goal.length > 2000) throw new Error('Goal must be 8–2000 characters');
@@ -76,6 +130,7 @@ export function beginLoop(root: string, options: LoopStartOptions): LoopState {
     tokensUsed: 0, tokenBudget, baselineSha: sha256(baseline),
     activeSha: sha256(baseline), events: [],
   };
+  if (existing) archiveRun(root, existing);
   saveLoopBaseline(root, baseline);
   appendLoopEvent(state, 'planning', 'Run created; original game source snapshotted');
   saveLoopState(root, state);
@@ -111,6 +166,10 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         break;
       }
       case 'generating': {
+        if (s.verifyOnly) {
+          appendLoopEvent(s, 'building', 'Verify saved source without generation');
+          break;
+        }
         if (s.generationReserved) {
           return failHuman(root, s, 'Interrupted generation detected after restart; no hidden model retry');
         }
@@ -149,18 +208,27 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
           break;
         }
         // A model cannot change arbitrary files: only a checked JS replacement.
+        if (!assertNoExternalEdits(root, s)) return s;
         writeLoopSource(root, output.source);
         s.activeSha = sha256(output.source);
         appendLoopEvent(s, 'building', 'Generated valid JavaScript; next build');
         break;
       }
       case 'building': {
+        s.buildId = s.inputsSha = s.htmlSha = s.reportId = s.reportPath = s.reportSha = undefined;
+        const inputs = inputsDigest(root);
         const build = await driver.build();
-        s.lastFailure = build.success ? undefined : build.errors.join('; ').slice(0, 400);
-        appendLoopEvent(s, 'testing',
-          build.success ? 'Build succeeded' : 'Build failed: ' + s.lastFailure);
-        if (!build.success) {
-          appendLoopEvent(s, 'reviewing', 'Build evidence requires repair or review');
+        if (build.success) {
+          s.inputsSha = inputs;
+          s.htmlSha = sha256(build.html);
+          // In-memory drivers can supply raw HTML without a persisted archive.
+          s.buildId = build.buildId ?? storeBuildArtifact(root, build.html, '2d').buildId;
+        }
+        s.lastFailure = build.success ? undefined : (build.errors.join('; ').slice(0, 400) || 'Build failed');
+        if (build.success) {
+          appendLoopEvent(s, 'testing', 'Build succeeded');
+        } else {
+          appendLoopEvent(s, 'reviewing', 'Build failed: ' + s.lastFailure);
         }
         break;
       }
@@ -169,20 +237,24 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         if (sha256(JSON.stringify(contract)) !== s.contractSha) {
           return failHuman(root, s, 'Design changed before testing');
         }
-        // Rebuild here because output/index.html is not a durable, content-
-        // addressed artifact across process restarts.
-        const build = await driver.build();
-        if (!build.success) {
-          s.lastFailure = 'Build failed on replay: ' + build.errors.join('; ').slice(0, 300);
-          appendLoopEvent(s, 'reviewing', s.lastFailure);
-          break;
+        const result = await driver.test(checkedHtml(root, s), contract);
+        if (signal?.aborted || Date.now() > Date.parse(s.deadlineAt)) {
+          return failHuman(root, s, 'Test cancelled or run deadline exceeded');
         }
-        const result = await driver.test(build.html, contract);
+        if (!assertNoExternalEdits(root, s)) return s;
+        checkedHtml(root, s);
         if (result.report.contractSha256 !== s.contractSha) {
           return failHuman(root, s, 'Test evidence contract digest does not match current GDD');
         }
         s.reportId = result.report.runId;
         s.reportPath = result.reportPath;
+        if (s.buildId) {
+          s.tests = [...(s.tests ?? []), { reportId: s.reportId, buildId: s.buildId, status: result.report.status }];
+        }
+        if (result.report.status === 'passed' && (fs.existsSync(validateWorkspacePath('output/index.html', root, true)) ||
+            result.reportPath === 'output/playtests/' + s.reportId + '.json')) {
+          s.reportSha = reportDigest(root, s);
+        }
         s.lastFailure = result.report.status === 'passed' ? undefined :
           (result.report.status + ': ' + result.summary).slice(0, 400);
         appendLoopEvent(s, 'reviewing', 'Playtest: ' + result.report.status);
@@ -216,6 +288,19 @@ export function finishLoop(root: string, action: 'approve'|'cancel'): LoopState 
   if (action === 'approve') {
     if (s.phase !== 'awaiting-approval') throw new Error('Approval requires passed tests');
     if (!assertNoExternalEdits(root, s)) return s;
+    try {
+      const html = checkedHtml(root, s);
+      if (!s.reportId || s.lastFailure ||
+          (s.reportPath === 'output/playtests/' + s.reportId + '.json' && !s.reportSha) ||
+          (s.reportSha && reportDigest(root, s) !== s.reportSha)) {
+        throw new Error('Missing or changed test evidence');
+      }
+      const preview = validateWorkspacePath('output/index.html', root, true);
+      if ((s.reportSha || fs.existsSync(preview)) && (!fs.lstatSync(preview).isFile() || fs.statSync(preview).size > CONFIG.build.maxHtmlBytes ||
+          fs.readFileSync(preview, 'utf8') !== html)) throw new Error('Preview changed');
+    } catch {
+      return failHuman(root, s, 'Build, source or test evidence changed. Verify again.');
+    }
     appendLoopEvent(s, 'accepted', 'User-approved verified game source');
   } else {
     if (s.phase === 'accepted') throw new Error('Approved runs cannot be cancelled');

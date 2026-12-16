@@ -1,9 +1,12 @@
 import type { AgentConfig } from '@/lib/agent/types';
 import { advanceLoop, beginLoop, finishLoop, type LoopStartOptions } from './engine';
 import { createProductionLoopDriver } from './adapter';
-import { loadLoopState, type LoopState } from './state';
+import { CONFIG } from '@/lib/config';
+import { appendLoopEvent, isTerminal, saveLoopState, loadLoopState, type LoopState } from './state';
 
-const active = new Set<string>();
+// Next may load separate route bundles within the same Node process.
+const processState = globalThis as typeof globalThis & { forgeJobs?: Map<string, AbortController> };
+const active = processState.forgeJobs ??= new Map<string, AbortController>();
 
 function response(state: LoopState | null): string {
   if (!state) return JSON.stringify({ status: 'not-started' });
@@ -30,7 +33,7 @@ export async function executeAgentLoop(
   root: string, command: AgentLoopAction, config?: AgentConfig,
 ): Promise<string> {
   if (active.has(root)) return JSON.stringify({ error: 'Agent loop is busy for this workspace' });
-  active.add(root);
+  active.set(root, new AbortController());
   try {
     if (command.action === 'status') return response(loadLoopState(root));
     if (command.action === 'start') {
@@ -52,10 +55,75 @@ export async function executeAgentLoop(
  */
 export function executeHumanLoopDecision(root: string, action: 'approve'|'cancel'): string {
   if (active.has(root)) throw new Error('Agent loop is busy; decision deferred');
-  active.add(root);
+  active.set(root, new AbortController());
   try {
     return response(finishLoop(root, action));
   } finally {
     active.delete(root);
   }
+}
+
+export function isRunning(root: string) {
+  return active.has(root);
+}
+
+export function stopRun(root: string) {
+  active.get(root)?.abort();
+}
+
+// Keep credentials in the running process. A restart requires explicit resumption.
+export function launchRun(root: string, options: {
+  mode: 'verify' | 'develop' | 'resume';
+  goal?: string;
+  config?: AgentConfig;
+}, driverFactory = createProductionLoopDriver) {
+  if (active.has(root) || active.size >= CONFIG.forge.maxConcurrent) {
+    throw new Error('Runner busy');
+  }
+  const existing = loadLoopState(root);
+  const resume = options.mode === 'resume';
+  const verify = resume ? existing?.verifyOnly === true : options.mode === 'verify';
+  if (!verify && !options.config?.apiKey) throw new Error('Missing credentials');
+  const driver = driverFactory(root, options.config ?? {
+    provider: 'deepseek', apiKey: '', model: CONFIG.providers.deepseek.defaultModel,
+  });
+  const initial = resume ? existing : beginLoop(root, {
+    goal: verify ? 'Verify current saved game' : options.goal ?? '',
+    maxAttempts: verify ? 1 : 2,
+    tokenBudget: 20000,
+  });
+  if (!initial || isTerminal(initial.phase) || initial.phase === 'awaiting-approval') {
+    throw new Error('No resumable run');
+  }
+  if (verify) {
+    initial.verifyOnly = true;
+    initial.maxModelCalls = 0;
+    saveLoopState(root, initial);
+    driver.generate = async () => { throw new Error('Verification cannot call a model'); };
+  }
+  const controller = new AbortController();
+  active.set(root, controller);
+  const run = async () => {
+    let state = initial;
+    for (let step = 0; step < CONFIG.forge.maxSteps; step++) {
+      if (isTerminal(state.phase) || state.phase === 'awaiting-approval') return;
+      if (controller.signal.aborted) {
+        appendLoopEvent(state, 'needs-human', 'Stopped by owner. Review or restore source.');
+        saveLoopState(root, state);
+        return;
+      }
+      state = await advanceLoop(root, driver, controller.signal);
+      if (verify && state.phase === 'reviewing' && state.lastFailure) {
+        appendLoopEvent(state, 'needs-human', 'Verification failed. Inspect evidence before editing.');
+        saveLoopState(root, state);
+      }
+    }
+    appendLoopEvent(state, 'needs-human', 'Workflow step limit reached');
+    saveLoopState(root, state);
+  };
+  void run().catch(() => {
+    // An unreadable checkpoint must never be overwritten blindly.
+    console.error('GameForge worker stopped. Check the saved workspace.');
+  }).finally(() => active.delete(root));
+  return initial.id;
 }
