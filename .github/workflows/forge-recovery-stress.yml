@@ -1,0 +1,96 @@
+name: Forge 100-trial recovery experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage/gameforge]
+    paths:
+      - 'scripts/forge-recovery-matrix.mjs'
+      - 'scripts/forge-recovery-matrix.test.mjs'
+      - '.github/workflows/forge-recovery-stress.yml'
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test scripts/forge-recovery-matrix.test.mjs scripts/sandbox-dispatch.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: docker build --file sandbox/Dockerfile --tag ai-game-recovery:ci .
+      - name: Pin worker image
+        run: echo "AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-recovery:ci)" >> "$GITHUB_ENV"
+      - run: npm run build
+        env:
+          AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
+      - name: Real cross-process Docker resource bound
+        run: node --experimental-strip-types scripts/sandbox-dispatch-smoke.mjs
+      - name: Both production fault windows must pass before sampling
+        env:
+          AI_GAME_DURABLE_VERIFY: '1'
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
+        run: |
+          FORGE_RECOVERY_BOUNDARY=before-container-launch node scripts/forge-recovery-smoke.mjs
+          FORGE_RECOVERY_BOUNDARY=running-container node scripts/forge-recovery-smoke.mjs
+  stress:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker build --file sandbox/Dockerfile --tag ai-game-recovery:ci .
+      - name: Pin worker image
+        run: echo "AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-recovery:ci)" >> "$GITHUB_ENV"
+      - run: npm run build
+        env:
+          AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
+      - name: Execute ten predeclared independent production trials
+        env:
+          AI_GAME_DURABLE_VERIFY: '1'
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/forge-recovery-matrix.mjs shard ${{ matrix.shard }} recovery-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-shard-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: recovery-evidence/shard-${{ matrix.shard }}.ndjson
+          if-no-files-found: error
+  aggregate:
+    needs: [preflight, stress]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: mkdir -p recovery-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: recovery-shard-${{ github.run_attempt }}-*
+          merge-multiple: true
+          path: recovery-evidence
+      - name: Require exactly 100 valid trials and takeover p95 below 45 seconds
+        run: node scripts/forge-recovery-matrix.mjs aggregate recovery-evidence '${{ github.sha }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-summary-${{ github.run_attempt }}
+          path: recovery-evidence/summary.json
+          if-no-files-found: error

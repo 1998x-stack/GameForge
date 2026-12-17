@@ -119,7 +119,9 @@ function runDockerProcess(args: string[], name: string, signal?: AbortSignal, ma
     });
   });
 }
-const dockerCommand = promisify(execFile);
+// Defer access to execFile until the real Docker management path executes.
+const dockerCommand = (file: string, args: string[], options: {timeout:number;maxBuffer:number;encoding?:'utf8'}) =>
+  promisify(execFile)(file,args,{...options,encoding:'utf8'});
 async function slotContainer(name: string): Promise<string | null> {
   if (!/^ai-game-[a-f0-9]{32}$/.test(name)) throw new Error('Invalid sandbox slot name');
   const { stdout } = await dockerCommand('docker', ['ps','-aq','--no-trunc','--filter','name=^/'+name+'$'], {
