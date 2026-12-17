@@ -7,6 +7,7 @@ on:
       - 'scripts/forge-recovery-smoke.mjs'
       - '.github/workflows/forge-recovery.yml'
       - 'lib/agent-loop/**'
+      - 'lib/sandbox/**'
       - 'app/api/forge/**'
 permissions:
   contents: read
@@ -14,6 +15,10 @@ jobs:
   verify-recovery:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        boundary: [before-container-launch, running-container]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,5 +36,6 @@ jobs:
       - name: Require automatic zero-model-call recovery after process interruption
         env:
           AI_GAME_DURABLE_VERIFY: '1'
+          FORGE_RECOVERY_BOUNDARY: ${{ matrix.boundary }}
           AI_GAME_RELEASE_SHA: ${{ github.sha }}
         run: node scripts/forge-recovery-smoke.mjs

@@ -18,6 +18,9 @@ execFileSync(realDocker, ['image', 'inspect', process.env.AI_GAME_SANDBOX_IMAGE]
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-'));
 const marker = path.join(root, 'testing-dispatch.json');
 const durable = process.env.AI_GAME_DURABLE_VERIFY === '1';
+const boundary = process.env.FORGE_RECOVERY_BOUNDARY ?? 'before-container-launch';
+assert.ok(['before-container-launch', 'running-container'].includes(boundary), 'Unknown fault boundary');
+assert.ok(durable || boundary === 'before-container-launch', 'Running-container gate requires durable worker');
 const privateRoot = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-private-')) : null;
 const workerEntry = path.resolve('scripts/forge-worker.mjs');
 if (durable) assert.match(process.env.AI_GAME_RELEASE_SHA ?? '', /^[a-f0-9]{40}$/);
@@ -29,24 +32,54 @@ let server, worker, browser, origin;
 const durableEnv = durable ? { AI_GAME_DURABLE_ROOT: privateRoot } : {};
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-// A test-only Docker executable intercepts the first dispatch BEFORE launching a
-// container. It emits a durable barrier and stops itself; no production hook,
-// fake report, credentials, or application endpoint is introduced.
+// Test-only executable: stop at dispatch or pause a genuinely running container.
+// No production fault hook, simulated report, or HTTP fault endpoint.
 function installBarrier() {
   fs.mkdirSync(shimDir);
   const script = '#!' + process.execPath + '\n' + `
 const fs = require('node:fs');
+const { spawn, execFileSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const docker = ${JSON.stringify(realDocker)};
 const args = process.argv.slice(2);
-if (args[0] !== 'run') process.exit(90);
+const boundary = ${JSON.stringify(boundary)};
+if (args[0] !== 'run') {
+  const child = spawn(docker, args, {stdio:'inherit'});
+  child.on('exit', code => process.exit(code ?? 90));
+  child.on('error', () => process.exit(90));
+  return;
+}
 const name = args[args.indexOf('--name') + 1];
 if (!/^ai-game-[a-f0-9]{32}$/.test(name)) process.exit(91);
 const mount = args[args.indexOf('--mount') + 1];
 const staging = /^type=bind,source=(.*),target=\\/input,readonly$/.exec(mount)?.[1];
 if (!staging || !fs.existsSync(staging + '/job.json')) process.exit(92);
-fs.writeFileSync(${JSON.stringify(marker + '.tmp')}, JSON.stringify({ name, staging }), { flag: 'wx', mode: 0o600 });
-fs.renameSync(${JSON.stringify(marker + '.tmp')}, ${JSON.stringify(marker)});
-process.kill(process.pid, 'SIGSTOP');
-process.exit(93);
+async function barrier() {
+  let started = false;
+  if (boundary === 'running-container') {
+    const child = spawn(docker, args, {stdio:'inherit'});
+    let exited = false;
+    child.on('exit', () => { exited = true; });
+    child.on('error', () => { exited = true; });
+    const deadline = Date.now() + 10000;
+    while (!exited && Date.now() < deadline) {
+      try {
+        if (execFileSync(docker, ['inspect','--format','{{.State.Running}}',name], {encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:2000}).trim() === 'true') {
+          execFileSync(docker, ['pause', name], {stdio:'ignore',timeout:2000});
+          started = execFileSync(docker, ['inspect','--format','{{.State.Paused}}',name], {encoding:'utf8',timeout:2000}).trim() === 'true';
+          if (started) break;
+        }
+      } catch { /* container has not started yet */ }
+      await delay(20);
+    }
+    if (!started) process.exit(94);
+  }
+  fs.writeFileSync(${JSON.stringify(marker + '.tmp')}, JSON.stringify({ name, staging, started }), { flag: 'wx', mode: 0o600 });
+  fs.renameSync(${JSON.stringify(marker + '.tmp')}, ${JSON.stringify(marker)});
+  process.kill(process.pid, 'SIGSTOP');
+  process.exit(93);
+}
+barrier().catch(() => process.exit(95));
 `;
   fs.writeFileSync(path.join(shimDir, 'docker'), script, { mode: 0o700 });
 }
@@ -97,7 +130,11 @@ async function request(page, url, method = 'GET', data, expected = 200) {
   return result.body;
 }
 const evidence = (event, value) => console.log(JSON.stringify({event, ...value}));
-let staging;
+let staging, interruptedContainer;
+function containerExists(name) {
+  assert.match(name, /^ai-game-[a-f0-9]{32}$/);
+  return Boolean(execFileSync(realDocker, ['ps','-aq','--filter','name=^/'+name+'$'], {encoding:'utf8',timeout:5000}).trim());
+}
 try {
   fs.cpSync('.next', path.join(root, '.next'), {recursive:true, filter: file => file !== '.next/cache'});
   for (const entry of ['node_modules', 'workspace', 'vendor', 'package.json']) fs.symlinkSync(path.resolve(entry), path.join(root, entry));
@@ -122,6 +159,9 @@ try {
   if (durable) assert.equal((await request(page,endpoint,'POST',verifyCommand,202)).id,runId);
   const dispatch = await until('testing dispatch barrier', 20000, () => fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')));
   staging = dispatch.staging;
+  interruptedContainer = dispatch.name;
+  assert.equal(dispatch.started, boundary === 'running-container');
+  assert.equal(containerExists(interruptedContainer), dispatch.started);
   const workspace = path.join(root, 'user_space', projectId);
   const source = path.join(workspace, 'scripts/game.js');
   const checkpoint = durable ? (await request(page,endpoint)).state : JSON.parse(fs.readFileSync(path.join(workspace, 'output/agent-loop/state.json'), 'utf8'));
@@ -133,9 +173,10 @@ try {
   assert.ok(checkpoint.buildId);
   const before = {projectId, runId, buildId:checkpoint.buildId, sourceSha:hash(source), deadlineAt:checkpoint.deadlineAt};
   evidence('testing-checkpoint', before);
+  const interruptedAt = Date.now();
   await killProcess(worker);
   await killProcess(server);
-  evidence('process-interrupted', {projectId, runId, signal:'SIGKILL', boundary:'before-container-launch',independentWorker:durable});
+  evidence('process-interrupted', {projectId, runId, signal:'SIGKILL', boundary,independentWorker:durable, interruptedAt});
   await start(port, false);
   startWorker(false);
   const reopened = await browser.newPage({storageState:await page.context().storageState()});
@@ -163,8 +204,15 @@ try {
   assert.equal(current.state.tests[0].buildId, current.state.buildId);
   assert.ok(!current.running);
   evidence('recovery-verified', {projectId, runId, buildId:current.state.buildId, reportId:current.state.reportId});
+  const orphanPresent=containerExists(interruptedContainer);
+  evidence('container-reconciliation', {projectId,runId,boundary,orphanPresent});
+  assert.equal(orphanPresent,false,'INTERRUPTED_CONTAINER_NOT_RECONCILED');
   if (durable) {
-    assert.ok(current.state.events.some(event=>event.detail.includes('claimed')&&event.detail.includes('\"epoch\":2')),'Takeover epoch must advance');
+    const takeover=current.state.events.find(event=>event.detail.startsWith('claimed ')&&event.detail.includes('"step":"testing"')&&event.detail.includes('"epoch":2'));
+    assert.ok(takeover,'Takeover epoch must advance');
+    const takeoverMs=Date.parse(takeover.at)-interruptedAt;
+    assert.ok(Number.isFinite(takeoverMs)&&takeoverMs>=0,'Invalid takeover time');
+    evidence('recovery-timing',{boundary,runId,takeoverMs,recoveryMs:Date.now()-interruptedAt,modelCalls:current.state.modelCalls});
     const candidate=current.state;
     const approval={action:'approve',runId,commandId:randomUUID(),expectedRevision:candidate.revision,
       candidateBuildId:candidate.buildId,reportId:candidate.reportId,reviewed:true};
@@ -197,7 +245,12 @@ try {
   await browser?.close();
   await killProcess(worker);
   await killProcess(server);
-  // The intercepted dispatch never starts Docker. Remove only its private staging directory.
+  // Cleanup is deliberately AFTER the orphan assertion. It cannot make the gate pass.
+  if (interruptedContainer && containerExists(interruptedContainer)) {
+    try {execFileSync(realDocker,['unpause',interruptedContainer],{stdio:'ignore',timeout:5000});} catch {}
+    execFileSync(realDocker,['rm','-f',interruptedContainer],{stdio:'ignore',timeout:10000});
+  }
+  // Remove only the intercepted job's private staging directory.
   if (staging && path.dirname(staging).startsWith(path.join(os.tmpdir(), 'ai-game-sandbox-')) && path.basename(staging) === 'input') {
     fs.rmSync(path.dirname(staging), {recursive:true, force:true});
   }
