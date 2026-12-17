@@ -22,6 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test scripts/roguelite-v0.test.mjs
+      - name: Independent V0 synthetic mutation gate
+        run: node scripts/roguelite-v0-mutation.mjs v0-mutation.json
       - run: npx playwright install --with-deps chromium
       - run: node --test scripts/roguelite-browser.test.mjs
         env:
@@ -29,5 +31,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: reference-v0-${{ github.sha }}
-          path: reference-v0.png
+          path: |
+            reference-v0.png
+            v0-mutation.json
           if-no-files-found: error
