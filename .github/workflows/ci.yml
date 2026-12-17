@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Verify exact tracked source tree
+        run: node scripts/repository-sync-gate.mjs "$(git rev-parse HEAD^{tree})"
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

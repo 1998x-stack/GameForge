@@ -217,7 +217,7 @@ test('v2 migration preserves accepted history but never backfills artifact trust
   const pending=candidate({expectedRunId:first.runId,expectedRevision:accepted.revision});
   store.close();store=null;
   const db=new DatabaseSync(filename);
-  try{db.exec('ALTER TABLE runs DROP COLUMN artifact_sha; PRAGMA user_version=2;');}finally{db.close();}
+  try{db.exec('ALTER TABLE runs DROP COLUMN artifact_sha; ALTER TABLE queue_settings DROP COLUMN paused; ALTER TABLE queue_settings DROP COLUMN max_pending; PRAGMA user_version=2;');}finally{db.close();}
   store=new VerifyJobStore(filename);
   assert.equal(store.acceptedRun(projectId).runId,first.runId);
   assert.equal(store.acceptedRun(projectId).htmlSha,htmlSha);
@@ -227,4 +227,121 @@ test('v2 migration preserves accepted history but never backfills artifact trust
   assert.throws(()=>store.approve({...pending,artifactSha:null}),/candidate identity/i);
   assert.equal(store.getRun(pending.runId).phase,'awaiting-approval');
   assert.equal(store.acceptedRun(projectId).runId,first.runId);
+});
+
+test('pending Verify admission is shared, bounded, replay-safe and released on cancellation', t => {
+  const options = {maxConcurrent:1, maxPending:2};
+  const {store, filename} = fixture(t, options);
+  const peer = new VerifyJobStore(filename, options);
+  t.after(() => peer.close());
+  const first = command();
+  const original = store.createVerify(first);
+  const second = command({projectId:randomUUID()});
+  const other = peer.createVerify(second);
+  const third = command({projectId:randomUUID()});
+  assert.throws(() => store.createVerify(third), /queue capacity/i);
+  assert.equal(peer.latestRun(third.projectId), null);
+  assert.deepEqual(peer.createVerify(first), original);
+  assert.throws(() => new VerifyJobStore(filename,{...options,maxPending:3}), /configuration mismatch/i);
+  store.cancel({projectId:second.projectId,commandId:randomUUID(),runId:other.runId,expectedRevision:0});
+  assert.ok(peer.createVerify(third).runId);
+  assert.equal(store.getRun(original.runId).deadlineAt, original.deadlineAt);
+});
+
+test('awaiting approval does not consume an execution admission slot or permit another run for the same project', t => {
+  const {store} = fixture(t,{maxConcurrent:1,maxPending:1});
+  const first=store.createVerify(command());
+  store.complete(completion(store.claim('worker',10000),{contractSha}));
+  store.complete(completion(store.claim('worker',10000),{buildId:randomUUID(),htmlSha,artifactSha}));
+  store.complete(completion(store.claim('worker',10000),{reportId:randomUUID(),reportSha,reportStatus:'passed'}));
+  assert.equal(store.complete(completion(store.claim('worker',10000))).phase,'awaiting-approval');
+  assert.throws(()=>store.createVerify(command()),/active run/i);
+  assert.ok(store.createVerify(command({projectId:randomUUID()})).runId);
+  assert.equal(store.getRun(first.runId).phase,'awaiting-approval');
+  assert.throws(()=>store.createVerify(command({projectId:randomUUID()})),/queue capacity/i);
+});
+
+test('expired queued runs release capacity without resetting any deadline', async t => {
+  const {store}=fixture(t,{maxConcurrent:1,maxPending:1});
+  const first=store.createVerify(command({durationMs:1000}));
+  const next=command({projectId:randomUUID()});
+  assert.throws(()=>store.createVerify(next),/queue capacity/i);
+  while(Date.now()<=first.deadlineAt) await delay(10);
+  const second=store.createVerify(next);
+  assert.notEqual(first.runId,second.runId);
+  const expired=store.getRun(first.runId);
+  assert.equal(expired.phase,'needs-human');
+  assert.equal(expired.deadlineAt,first.deadlineAt);
+  assert.equal(store.events(first.runId).filter(event=>event.kind==='deadline-exceeded').length,1);
+});
+
+test('two real producer processes cannot oversubscribe the last pending slot', async t => {
+  const {store, filename} = fixture(t,{maxConcurrent:1,maxPending:1});
+  const children=['producer-a','producer-b'].map(owner=>fork(
+    new URL('./forge-job-store-worker.mjs',import.meta.url),[filename,owner,'1','1'],
+    {stdio:['ignore','ignore','inherit','ipc'],execArgv:[]}));
+  t.after(()=>children.forEach(child=>child.kill()));
+  for (let trial=0;trial<10;trial++) {
+    const inputs=children.map(()=>command({projectId:randomUUID()}));
+    const results=await Promise.all(children.map((child,index)=>new Promise((resolve,reject)=>{
+      child.once('message',resolve);
+      child.send({action:'create',command:inputs[index]},error=>{if(error)reject(error);});
+    })));
+    const winners=results.map((result,index)=>({result,index})).filter(({result})=>result.created);
+    assert.equal(winners.length,1);
+    const {result:{created},index}=winners[0];
+    assert.match(results[1-index].error,/queue capacity/i);
+    assert.equal(store.latestRun(inputs[1-index].projectId),null);
+    assert.deepEqual(store.createVerify(inputs[index]),created);
+    store.cancel({projectId:inputs[index].projectId,commandId:randomUUID(),runId:created.runId,expectedRevision:0});
+  }
+});
+
+test('v3 admission migration preserves an over-capacity backlog without cancelling or resetting deadlines', t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-admission-migration-'));
+  const filename=path.join(root,'queue.sqlite');
+  let store=new VerifyJobStore(filename,{maxConcurrent:1,maxPending:3});
+  t.after(()=>{store?.close();fs.rmSync(root,{recursive:true,force:true});});
+  const inputs=Array.from({length:3},()=>command({projectId:randomUUID()}));
+  const existing=inputs.map(input=>store.createVerify(input));
+  store.close();store=null;
+  const {DatabaseSync}=process.getBuiltinModule('node:sqlite');
+  const db=new DatabaseSync(filename);
+  try {db.exec('ALTER TABLE queue_settings DROP COLUMN paused; ALTER TABLE queue_settings DROP COLUMN max_pending; PRAGMA user_version=3;');}
+  finally {db.close();}
+  store=new VerifyJobStore(filename,{maxConcurrent:1,maxPending:1});
+  const next=command({projectId:randomUUID()});
+  for (const [index,run] of existing.entries()) {
+    assert.equal(store.getRun(run.runId).deadlineAt,run.deadlineAt);
+    assert.equal(store.getRun(run.runId).phase,'planning');
+    assert.deepEqual(store.createVerify(inputs[index]),run);
+    assert.throws(()=>store.createVerify(next),/queue capacity/i);
+    store.cancel({projectId:inputs[index].projectId,commandId:randomUUID(),runId:run.runId,expectedRevision:0});
+  }
+  assert.ok(store.createVerify(next).runId);
+});
+
+test('persistent maintenance pause revokes leases and rejects new commands until explicit resume', t => {
+  const {store,filename}=fixture(t);
+  const first=command(), run=store.createVerify(first);
+  const lease=store.claim('before-maintenance',30000);
+  const peer=new VerifyJobStore(filename);
+  t.after(()=>peer.close());
+  assert.equal(peer.setPaused(true).paused,true);
+  assert.equal(store.controlStatus().leased,0);
+  assert.equal(store.controlStatus().queued,1);
+  assert.equal(store.getRun(run.runId).deadlineAt,run.deadlineAt);
+  assert.equal(store.claim('another-worker',30000),null);
+  assert.throws(()=>store.heartbeat(completion(lease),30000),/stale lease/i);
+  assert.throws(()=>store.complete(completion(lease,{contractSha})),/stale lease/i);
+  assert.throws(()=>store.createVerify(command({projectId:randomUUID()})),/paused/i);
+  assert.throws(()=>store.cancel({projectId,commandId:randomUUID(),runId:run.runId,expectedRevision:0}),/paused/i);
+  assert.deepEqual(store.createVerify(first),run,'read-only idempotent replay is safe');
+  assert.equal(peer.setPaused(true).paused,true);
+  assert.equal(store.events(run.runId).filter(event=>event.kind==='lease-revoked').length,1);
+  assert.equal(peer.setPaused(false).paused,false);
+  const resumed=store.claim('after-maintenance',30000);
+  assert.equal(resumed.runId,run.runId);assert.equal(resumed.jobId,lease.jobId);assert.ok(resumed.epoch>lease.epoch);
+  assert.equal(resumed.deadlineAt,run.deadlineAt);
+  assert.equal(store.complete(completion(resumed,{contractSha})).phase,'building');
 });

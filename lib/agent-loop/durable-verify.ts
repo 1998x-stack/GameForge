@@ -54,7 +54,8 @@ export function privateVerifyRoot(): string {
   return root;
 }
 export function openVerifyStore(root = privateVerifyRoot()) {
-  return new VerifyJobStore(path.join(root,'queue.sqlite'), {maxConcurrent:CONFIG.sandbox.maxConcurrent});
+  return new VerifyJobStore(path.join(root,'queue.sqlite'), {maxConcurrent:CONFIG.sandbox.maxConcurrent,
+    maxPending:CONFIG.sandbox.maxConcurrent+CONFIG.sandbox.maxQueued});
 }
 function safePath(root: string, relative: string) { return validateWorkspacePath(relative,root,true); }
 function mkdir(root: string, relative: string) {
@@ -161,9 +162,12 @@ export function freezeVerifyInputs(root:string,projectId:string,workspace:string
 }
 export function enqueueDurableVerify(projectId:string,workspace:string,commandId:string,expectedRunId:string|null,expectedRevision:number|null) {
   const root=privateVerifyRoot();
-  const {inputSha}=freezeVerifyInputs(root,projectId,workspace);
   const store=openVerifyStore(root);
-  try { return store.createVerify({projectId,commandId,inputSha,durationMs:300000,expectedRunId,expectedRevision}); }
+  try {
+    if (store.controlStatus().paused) throw new Error('Durable Verify queue is paused');
+    const {inputSha}=freezeVerifyInputs(root,projectId,workspace);
+    return store.createVerify({projectId,commandId,inputSha,durationMs:300000,expectedRunId,expectedRevision});
+  }
   finally { store.close(); }
 }
 function buildRoot(root:string,run:DurableRun) {
@@ -248,6 +252,12 @@ export async function executeVerifyJob(root:string,store:VerifyJobStore,lease:Du
   return store.complete({...identity,...result});
 }
 export function durableVerifyEnabled() { return process.env.AI_GAME_DURABLE_VERIFY==='1'; }
+export function durableQueuePaused() {
+  if (!process.env.AI_GAME_DURABLE_ROOT) return false;
+  const store=openVerifyStore();
+  try {return store.controlStatus().paused;}
+  finally {store.close();}
+}
 export function durableMetadata(projectId:string) {
   if (!process.env.AI_GAME_DURABLE_ROOT) return null;
   const store=openVerifyStore();

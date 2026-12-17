@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const { CONFIG } = await import('../lib/config.ts');
 const { existingWorkspaceRoot } = await import('../lib/workspace/projects.ts');
 const { privateVerifyRoot, openVerifyStore, completionIdentity, executeVerifyJob } = await import('../lib/agent-loop/durable-verify.ts');
+if (process.env.AI_GAME_DURABLE_VERIFY!=='1') throw new Error('Durable Verify worker requires explicit opt-in');
 const root=privateVerifyRoot(), store=openVerifyStore(root);
 const owner='verify-'+randomUUID();
 const stop=new AbortController();

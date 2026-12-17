@@ -23,7 +23,7 @@ function fixture(t) {
   fs.copyFileSync(path.join(repository,'workspace/templates/snake/design.json'),path.join(project,'game.design.json'));
   const previous={AI_GAME_DURABLE_ROOT:process.env.AI_GAME_DURABLE_ROOT,AI_GAME_SANDBOX_IMAGE:process.env.AI_GAME_SANDBOX_IMAGE,AI_GAME_RELEASE_SHA:process.env.AI_GAME_RELEASE_SHA};
   // Synthetic identities only for offline planning/build tests; no test phase is run successfully.
-  const env={...process.env,AI_GAME_DURABLE_ROOT:privateRoot,AI_GAME_SANDBOX_IMAGE:'sha256:'+'a'.repeat(64),AI_GAME_RELEASE_SHA:'0'.repeat(40)};
+  const env={...process.env,AI_GAME_DURABLE_VERIFY:'1',AI_GAME_DURABLE_ROOT:privateRoot,AI_GAME_SANDBOX_IMAGE:'sha256:'+'a'.repeat(64),AI_GAME_RELEASE_SHA:'0'.repeat(40)};
   Object.assign(process.env,{AI_GAME_DURABLE_ROOT:privateRoot,AI_GAME_SANDBOX_IMAGE:env.AI_GAME_SANDBOX_IMAGE,AI_GAME_RELEASE_SHA:env.AI_GAME_RELEASE_SHA});
   t.after(()=>{for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;} fs.rmSync(root,{recursive:true,force:true});});
   const commandId=randomUUID();
@@ -35,7 +35,7 @@ function fixture(t) {
     assert.equal(result.status,0,result.stderr);
     return store.getRun(run.runId);
   }
-  return {root,privateRoot,project,projectId,run,store,step,commandId};
+  return {root,app,env,privateRoot,project,projectId,run,store,step,commandId};
 }
 
 test('real worker freezes, plans and builds privately; changed live input fails closed before Docker',t=>{
@@ -82,4 +82,17 @@ test('private ZIP and colocated checksum tampering cannot pass trusted download 
   fs.writeFileSync(zip,original);fs.writeFileSync(checksum,originalChecksum);
   const manifest=path.join(directory,'manifest.json');fs.appendFileSync(manifest,'\n');
   assert.throws(()=>durableBuildDownload(f.projectId,built.buildId,'html'),/artifact digest mismatch/i);
+});
+
+test('maintenance CLI persists pause across independent worker startup and prevents disabled workers from claiming',t=>{
+  const f=fixture(t);
+  const invoke=(script,args=[],env=f.env)=>spawnSync(process.execPath,['--experimental-strip-types',path.join(repository,'scripts',script),...args],{cwd:f.app,env,encoding:'utf8',timeout:30000});
+  const paused=invoke('forge-maintenance.mjs',['pause']);assert.equal(paused.status,0,paused.stderr);assert.equal(JSON.parse(paused.stdout).paused,true);
+  const worker=invoke('forge-worker.mjs',['--once']);assert.equal(worker.status,0,worker.stderr);
+  assert.equal(f.store.getRun(f.run.runId).revision,0);assert.equal(f.store.controlStatus().queued,1);
+  const disabled=invoke('forge-worker.mjs',['--once'],{...f.env,AI_GAME_DURABLE_VERIFY:'0'});
+  assert.notEqual(disabled.status,0);assert.match(disabled.stderr,/requires explicit opt-in/);
+  assert.equal(f.store.getRun(f.run.runId).revision,0);
+  const resume=invoke('forge-maintenance.mjs',['resume']);assert.equal(resume.status,0,resume.stderr);assert.equal(JSON.parse(resume.stdout).paused,false);
+  const resumed=f.step();assert.equal(resumed.phase,'building');assert.equal(resumed.runId,f.run.runId);assert.equal(resumed.deadlineAt,f.run.deadlineAt);
 });

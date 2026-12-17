@@ -7,8 +7,10 @@
     "build": "next build",
     "start": "next start",
     "forge:worker": "node --experimental-strip-types scripts/forge-worker.mjs",
+    "forge:maintenance": "node --experimental-strip-types scripts/forge-maintenance.mjs",
     "lint": "next lint",
-    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-recovery-matrix.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
+    "repo:verify": "node scripts/repository-sync-gate.mjs",
+    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-recovery-matrix.test.mjs scripts/repository-sync-gate.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "RUN_REAL_PLAYWRIGHT=1 vitest run __tests__/quality-browser.test.ts __tests__/design-canvas-browser.test.ts && node --test scripts/forge-response.test.mjs"
   },

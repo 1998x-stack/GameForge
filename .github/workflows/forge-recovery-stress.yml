@@ -20,7 +20,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --test scripts/forge-recovery-matrix.test.mjs scripts/sandbox-dispatch.test.mjs
+      - run: node scripts/repository-sync-gate.mjs "$(git rev-parse HEAD^{tree})"
+      - run: node --test scripts/forge-recovery-matrix.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-job-store.test.mjs scripts/repository-sync-gate.test.mjs
       - run: npx playwright install --with-deps chromium
       - run: docker build --file sandbox/Dockerfile --tag ai-game-recovery:ci .
       - name: Pin worker image

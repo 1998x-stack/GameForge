@@ -25,6 +25,7 @@ assert.ok(['before-container-launch', 'running-container'].includes(boundary), '
 assert.ok(durable || boundary === 'before-container-launch', 'Running-container gate requires durable worker');
 const privateRoot = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-private-')) : null;
 const workerEntry = path.resolve('scripts/forge-worker.mjs');
+const maintenanceEntry = path.resolve('scripts/forge-maintenance.mjs');
 if (durable) assert.match(process.env.AI_GAME_RELEASE_SHA ?? '', /^[a-f0-9]{40}$/);
 const shimDir = path.join(root, 'bin');
 const secret = randomUUID();
@@ -132,6 +133,11 @@ async function request(page, url, method = 'GET', data, expected = 200) {
   return result.body;
 }
 const evidence = (event, value) => console.log(JSON.stringify({event, ...value}));
+function maintenance(command) {
+  return JSON.parse(execFileSync(process.execPath,['--experimental-strip-types',maintenanceEntry,command],{
+    cwd:root,env:{...process.env,...durableEnv},encoding:'utf8',timeout:15000,
+  }));
+}
 let staging, interruptedContainer, backupRoot;
 function containerExists(name) {
   assert.match(name, /^ai-game-[a-f0-9]{32}$/);
@@ -276,6 +282,12 @@ try {
       assert.equal(queued.id,next.id);assert.equal(queued.phase,'planning');assert.equal(queued.modelCalls,0);
       // Safe pause / offline backup / restore rehearsal on synthetic data only.
       // Keep the original volume untouched; never start old and new writers together.
+      const pause=maintenance('pause');
+      assert.equal(pause.paused,true);assert.equal(pause.leased,0);assert.equal(pause.queued,1);
+      await request(reopened,endpoint,'POST',{action:'cancel',runId:queued.id,expectedRevision:queued.revision,commandId:randomUUID()},503);
+      execFileSync(process.execPath,['--experimental-strip-types',workerEntry,'--once'],{cwd:root,env:{...process.env,...durableEnv},timeout:15000,stdio:'ignore'});
+      assert.equal((await request(reopened,endpoint)).state.revision,queued.revision);
+      evidence('persistent-pause-verified',{projectId,runId:queued.id,queued:pause.queued,leased:pause.leased});
       await killProcess(server);
       backupRoot=fs.mkdtempSync(path.join(os.tmpdir(),'forge-recovery-backup-'));
       fs.cpSync(privateRoot,backupRoot,{recursive:true});
@@ -285,6 +297,7 @@ try {
       finally {backupDb.close();}
       durableEnv.AI_GAME_DURABLE_ROOT=backupRoot;
       durableEnv.AI_GAME_DURABLE_VERIFY='0';
+      assert.equal(maintenance('status').paused,true);
       await start(port,false);await reopened.reload();
       const paused=(await request(reopened,endpoint)).state;
       assert.equal(paused.id,queued.id);assert.equal(paused.revision,queued.revision);assert.equal(paused.deadlineAt,queued.deadlineAt);
@@ -297,7 +310,9 @@ try {
       const pausedPreview=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Paused preview unavailable');return response.text();},'/api/preview/'+projectId);
       assert.equal(createHash('sha256').update(pausedPreview).digest('hex'),candidate.htmlSha);
       evidence('paused-backup-verified',{projectId,runId:queued.id,acceptedBuildId:candidate.buildId});
-      await killProcess(server);durableEnv.AI_GAME_DURABLE_VERIFY='1';await start(port,false);startWorker(false);await reopened.reload();
+      await killProcess(server);durableEnv.AI_GAME_DURABLE_VERIFY='1';
+      assert.equal(maintenance('resume').paused,false);
+      await start(port,false);startWorker(false);await reopened.reload();
       const restored=await until('restored queued verify',90000,async()=>{
         const value=await request(reopened,endpoint);assert.equal(value.state.id,queued.id);assert.equal(value.state.modelCalls,0);
         assert.equal(value.state.deadlineAt,queued.deadlineAt);assert.ok(!['needs-human','cancelled','accepted'].includes(value.state.phase));
@@ -307,6 +322,30 @@ try {
       const restoredPrior=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Restored history unavailable');return response.text();},'/api/builds/'+projectId+'/'+candidate.buildId+'/download?format=html');
       assert.equal(createHash('sha256').update(restoredPrior).digest('hex'),candidate.htmlSha);
       evidence('backup-restore-verified',{projectId,runId:queued.id,reportId:restored.state.reportId,priorBuildId:candidate.buildId});
+      // Exercise actual production HTTP admission while no worker can drain the queue.
+      await killProcess(worker);
+      const capacity=maintenance('status').maxPending;
+      assert.equal(capacity,14,'Expected configured production pending capacity');
+      const admitted=[];
+      for(let index=0;index<=capacity;index++){
+        const {sessionId}=await request(reopened,'/api/session','POST',{title:'Admission fixture '+index});
+        const target='/api/forge/'+sessionId;
+        await request(reopened,target,'POST',{action:'prepare',template:'snake',runId:null});
+        const command={action:'verify',runId:null,commandId:randomUUID(),expectedDurableRunId:null,expectedRevision:null};
+        if(index<capacity){
+          const created=await request(reopened,target,'POST',command,202);
+          admitted.push({target,command,runId:created.id});
+        }else{
+          const denied=await request(reopened,target,'POST',command,429);
+          assert.match(denied.error,/queue capacity exceeded/i);
+          assert.equal((await request(reopened,target)).state,null);
+          assert.equal((await request(reopened,admitted[0].target,'POST',admitted[0].command,202)).id,admitted[0].runId);
+          await request(reopened,admitted[0].target,'POST',{action:'cancel',runId:admitted[0].runId,expectedRevision:0,commandId:randomUUID()},200);
+          assert.ok((await request(reopened,target,'POST',command,202)).id);
+        }
+      }
+      const full=maintenance('status');assert.equal(full.queued,capacity);assert.equal(full.leased,0);
+      evidence('production-admission-verified',{capacity,accepted:capacity,rejected:1,replayPreserved:true,cancellationReleased:true,queued:full.queued});
     }
   }
 } finally {

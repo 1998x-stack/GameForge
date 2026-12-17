@@ -11,7 +11,7 @@ import { parseGameDesignDocument } from '@/lib/game-design/gdd';
 import { compileGameDesign } from '@/lib/game-design/compiler';
 import { loadGameTemplate } from '@/lib/game-design/registry';
 import type { QualityReport } from '@/lib/runtime/quality-evaluator';
-import { approveDurableVerify, cancelDurableVerify, durableMetadata, durableReport, durableVerifyEnabled, enqueueDurableVerify, readDurableProject } from '@/lib/agent-loop/durable-verify';
+import { approveDurableVerify, cancelDurableVerify, durableMetadata, durableReport, durableQueuePaused, durableVerifyEnabled, enqueueDurableVerify, readDurableProject } from '@/lib/agent-loop/durable-verify';
 
 type Context = { params: { sessionId: string } };
 const json = (data: unknown, status = 200) => Response.json(data, {
@@ -104,7 +104,7 @@ export async function POST(request: Request, { params }: Context) {
     const durable = durableMetadata(params.sessionId);
     const state = durable ? null : loadLoopState(root);
     if (durable || (durableVerifyEnabled() && action==='verify')) {
-      if (!durableVerifyEnabled()) return error('Durable Verify is paused.',503);
+      if (!durableVerifyEnabled() || durableQueuePaused()) return error('Durable Verify is paused.',503);
       if (action==='verify') {
         if (!durable && ((state?.id??null)!==body.runId || (state && !isTerminal(state.phase)) || isRunning(root))) return error('Finish the legacy run first.');
         try { imageReference(process.env.AI_GAME_SANDBOX_IMAGE); }
@@ -171,7 +171,9 @@ export async function POST(request: Request, { params }: Context) {
       },
     });
     return json({ id }, 202);
-  } catch {
+  } catch (failure) {
+    if (failure instanceof Error && failure.message==='Verify queue capacity exceeded') return error('Verify queue capacity exceeded. Try again after existing tasks finish.',429);
+    if (failure instanceof Error && failure.message==='Durable Verify queue is paused') return error('Durable Verify is paused.',503);
     return error('Action unavailable. Check the design, run status and model settings.');
   }
 }
