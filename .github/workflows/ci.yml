@@ -67,6 +67,17 @@ jobs:
         env:
           RUN_REAL_DOCKER: '1'
           AI_GAME_SANDBOX_MODE: required
+      - name: Verify scoped multi-file candidate in real Docker
+        run: node --experimental-strip-types scripts/scoped-build-docker.mjs "$RUNNER_TEMP/scoped-build-evidence"
+        env:
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
+          AI_GAME_SANDBOX_MODE: required
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scoped-build-${{ github.sha }}
+          path: ${{ runner.temp }}/scoped-build-evidence
+          if-no-files-found: warn
       - name: Verify GameForge approval with the pinned worker
         run: |
           npx playwright install --with-deps chromium

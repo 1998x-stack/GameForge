@@ -1,0 +1,61 @@
+'use strict';
+// Only the trusted worker runs in Node; candidate JavaScript runs in Chromium inside Docker.
+const fs=require('node:fs');
+const {chromium}=require('playwright');
+const {ORIGIN,ENTRY,CHECKS,bytesHash,validateBuild,validateReport}=require('./scoped-protocol.cjs');
+const CSP="sandbox allow-scripts; default-src 'none'; script-src "+ORIGIN+"; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'";
+async function main(){
+  const raw=fs.readFileSync('/input/job.json');if(raw.length>2200000)throw Error('Scoped job too large');
+  const {attemptId,build}=JSON.parse(raw.toString('utf8'));validateBuild(build);
+  const files=new Map(build.files.map(f=>[ORIGIN+f.path,f]));
+  const checks=CHECKS.map(id=>({id,passed:false})),screenshots=[];
+  const pass=id=>{checks.find(c=>c.id===id).passed=true;};
+  let blockedRequests=0,pageErrors=0;
+  const browser=await chromium.launch({headless:true,timeout:8000});
+  try{
+    const context=await browser.newContext({viewport:{width:1000,height:720},serviceWorkers:'block',acceptDownloads:false});
+    const page=await context.newPage();page.setDefaultTimeout(2500);
+    page.on('pageerror',()=>{pageErrors++;});page.on('console',message=>{if(message.type()==='error')pageErrors++;});
+    let delivered=false;
+    await context.route('**/*',route=>{
+      const request=route.request(),url=request.url(),file=files.get(url);
+      const entry=!delivered&&url===ORIGIN+ENTRY&&request.isNavigationRequest()&&request.frame()===page.mainFrame();
+      const module=file&&/\.m?js$/.test(file.path);
+      // 浏览器可能自动请求 favicon；只返回固定空响应，不读取任何额外文件。
+      if(request.method()==='GET'&&url===ORIGIN+'/favicon.ico'&&!request.isNavigationRequest())return route.fulfill({status:204,body:''});
+      if(request.method()==='GET'&&file&&(entry||module&&request.resourceType()==='script'&&!request.isNavigationRequest())){
+        if(entry)delivered=true;
+        return route.fulfill({status:200,contentType:entry?'text/html; charset=utf-8':'text/javascript; charset=utf-8',headers:{'Content-Security-Policy':CSP,'Access-Control-Allow-Origin':'*','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:file.text});
+      }
+      blockedRequests++;return route.abort('blockedbyclient');
+    });
+    const canvas=page.locator('#gameCanvas'),pause=page.getByRole('button',{name:'Pause',exact:true}),resume=page.getByRole('button',{name:'Resume',exact:true}),restart=page.getByRole('button',{name:'Restart',exact:true});
+    async function screenshot(id){
+      const png=await canvas.screenshot({timeout:2500});if(png.length>120000)throw Error('Scoped screenshot too large');
+      screenshots.push({id,png:png.toString('base64'),sha:bytesHash(png)});
+    }
+    try{
+      await page.goto(ORIGIN+ENTRY,{waitUntil:'load',timeout:6000});
+      await page.waitForFunction(()=>Number(document.querySelector('#gameCanvas')?.dataset.tick)>0,null,{timeout:2500});
+      if(await canvas.getAttribute('width')!=='640'||await canvas.getAttribute('height')!=='480'||!await canvas.isVisible())throw Error('Missing arena canvas');
+      await pause.click();await restart.click();
+      if(await canvas.getAttribute('data-x')!=='160'||await canvas.getAttribute('data-y')!=='240'||await canvas.getAttribute('data-tick')!=='0')throw Error('Unexpected initial arena');
+      pass('startup');await screenshot('before');await resume.click();
+      await page.keyboard.down('ArrowRight');
+      try{await page.waitForFunction(()=>Number(document.querySelector('#gameCanvas')?.dataset.x)>=190,null,{timeout:2500});}
+      finally{await page.keyboard.up('ArrowRight');}
+      await pause.click();
+      const x=Number(await canvas.getAttribute('data-x')),y=Number(await canvas.getAttribute('data-y'));
+      if(x>=190&&x<=230&&y===240)pass('movement');
+      await screenshot('after');if(screenshots[0].sha!==screenshots[1].sha)pass('pixels');
+      const tick=await canvas.getAttribute('data-tick');await page.waitForTimeout(150);
+      if(Number(tick)>0&&await canvas.getAttribute('data-tick')===tick)pass('pause');
+      await restart.click();if(await canvas.getAttribute('data-x')==='160'&&await canvas.getAttribute('data-y')==='240'&&await canvas.getAttribute('data-tick')==='0'&&/HP 100/.test(await page.locator('#hud').innerText()))pass('restart');
+    }catch{/* 不向可信宿主返回候选产生的任意异常字符串。未通过的固定检查保持 false。 */}
+    await context.close();
+  }finally{await browser.close();}
+  const status=checks.every(c=>c.passed)&&screenshots.length===2&&screenshots[0].sha!==screenshots[1].sha&&!blockedRequests&&!pageErrors?'passed':'failed';
+  const report={protocol:1,attemptId,buildSha:build.buildSha,checks,status,screenshots,blockedRequests,pageErrors};
+  validateReport(report,build,attemptId);process.stdout.write(JSON.stringify(report)+'\n');
+}
+module.exports={main};

@@ -184,7 +184,11 @@ async function main() {
   };
   process.stdout.write(JSON.stringify({ protocol: 1, report }) + '\n');
 }
-main().catch(err => {
+if(process.argv[2]==='scoped-browser-v1'){
+  require('./scoped-browser.cjs').main().catch(()=>{
+    process.stderr.write('Scoped browser worker failed\n');process.exitCode=2;
+  });
+}else main().catch(err => {
   process.stderr.write(String(err.stack || err).slice(0, 1000) + '\n');
   process.exitCode = 2;
 });
