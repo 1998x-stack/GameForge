@@ -11,6 +11,7 @@ export const CONFIG = {
     maxConcurrent: 2,
     maxQueued: 12,
     timeoutMs: 40_000,
+    dispatchWaitMs: 40_000,
   },
   forge: {
     templates: ['snake', 'breakout', '2048', 'tetris'] as const,

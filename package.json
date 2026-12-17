@@ -8,7 +8,7 @@
     "start": "next start",
     "forge:worker": "node --experimental-strip-types scripts/forge-worker.mjs",
     "lint": "next lint",
-    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
+    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "RUN_REAL_PLAYWRIGHT=1 vitest run __tests__/quality-browser.test.ts __tests__/design-canvas-browser.test.ts && node --test scripts/forge-response.test.mjs"
   },
