@@ -19,6 +19,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-'));
 const marker = path.join(root, 'testing-dispatch.json');
 const durable = process.env.AI_GAME_DURABLE_VERIFY === '1';
 const boundary = process.env.FORGE_RECOVERY_BOUNDARY ?? 'before-container-launch';
+const integrity = process.env.FORGE_RECOVERY_INTEGRITY === '1';
+assert.ok(!integrity || durable, 'Integrity gate requires durable worker');
 assert.ok(['before-container-launch', 'running-container'].includes(boundary), 'Unknown fault boundary');
 assert.ok(durable || boundary === 'before-container-launch', 'Running-container gate requires durable worker');
 const privateRoot = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'forge-recovery-private-')) : null;
@@ -130,7 +132,7 @@ async function request(page, url, method = 'GET', data, expected = 200) {
   return result.body;
 }
 const evidence = (event, value) => console.log(JSON.stringify({event, ...value}));
-let staging, interruptedContainer;
+let staging, interruptedContainer, backupRoot;
 function containerExists(name) {
   assert.match(name, /^ai-game-[a-f0-9]{32}$/);
   return Boolean(execFileSync(realDocker, ['ps','-aq','--filter','name=^/'+name+'$'], {encoding:'utf8',timeout:5000}).trim());
@@ -154,6 +156,8 @@ try {
   assert.match(projectId, /^[a-f0-9-]{36}$/);
   const endpoint = '/api/forge/' + projectId;
   await request(page, endpoint, 'POST', {action:'prepare', template:'snake', runId:null});
+  const workspace = path.join(root, 'user_space', projectId);
+  if (integrity) fs.writeFileSync(path.join(workspace,'assets','integrity.txt'),'synthetic fixture asset',{flag:'wx'});
   const verifyCommand={action:'verify',runId:null,commandId:randomUUID(),expectedDurableRunId:null,expectedRevision:null};
   const {id: runId} = await request(page, endpoint, 'POST', verifyCommand, 202);
   if (durable) assert.equal((await request(page,endpoint,'POST',verifyCommand,202)).id,runId);
@@ -162,7 +166,6 @@ try {
   interruptedContainer = dispatch.name;
   assert.equal(dispatch.started, boundary === 'running-container');
   assert.equal(containerExists(interruptedContainer), dispatch.started);
-  const workspace = path.join(root, 'user_space', projectId);
   const source = path.join(workspace, 'scripts/game.js');
   const checkpoint = durable ? (await request(page,endpoint)).state : JSON.parse(fs.readFileSync(path.join(workspace, 'output/agent-loop/state.json'), 'utf8'));
   if (durable) assert.equal(checkpoint.durable,true);
@@ -217,11 +220,39 @@ try {
     const approval={action:'approve',runId,commandId:randomUUID(),expectedRevision:candidate.revision,
       candidateBuildId:candidate.buildId,reportId:candidate.reportId,reviewed:true};
     await request(reopened,endpoint,'POST',{...approval,candidateBuildId:randomUUID()},409);
+    if (integrity) {
+      const input=path.join(privateRoot,'inputs',projectId,candidate.inputsSha);
+      const artifact=path.join(privateRoot,'builds',projectId,runId,candidate.buildId,'output','builds',candidate.buildId);
+      const reportFile=path.join(privateRoot,'reports',projectId,runId,candidate.reportId+'.json');
+      async function rejectTamper(kind,files,mutate) {
+        const originals=files.map(file=>fs.readFileSync(file));
+        try {
+          mutate(files,originals);
+          await request(reopened,endpoint,'POST',{...approval,commandId:randomUUID()},409);
+          evidence('integrity-rejected',{projectId,runId,kind});
+        } finally {files.forEach((file,index)=>fs.writeFileSync(file,originals[index]));}
+      }
+      const append=([file],[original])=>fs.writeFileSync(file,Buffer.concat([original,Buffer.from('\n')]));
+      for (const [kind,file] of [
+        ['live-source',source],['live-asset',path.join(workspace,'assets','integrity.txt')],
+        ['live-design',path.join(workspace,'game.design.json')],['snapshot-source',path.join(input,'scripts','game.js')],
+        ['snapshot-manifest',path.join(input,'manifest.json')],['private-report',reportFile],
+        ['candidate-preview-html',path.join(artifact,'index.html')],
+      ]) await rejectTamper(kind,[file],append);
+      // A self-reported checksum is not an independent anchor. Tamper with both.
+      await rejectTamper('candidate-zip-and-checksum',[path.join(artifact,'game.zip'),path.join(artifact,'game.zip.sha256')],([zip,checksum],[original])=>{
+        const changed=Buffer.concat([original,Buffer.from('tamper')]);
+        fs.writeFileSync(zip,changed);fs.writeFileSync(checksum,createHash('sha256').update(changed).digest('hex')+'\n');
+      });
+      // The old HTML digest alone does not bind all manifest fields.
+      await rejectTamper('candidate-manifest',[path.join(artifact,'manifest.json')],append);
+    }
     const legacy=await request(reopened,'/api/game-loop/'+projectId,'POST',{action:'approve'},409);
     assert.match(legacy.error,/Durable Verify requires the Forge command service/);
     const unauthorized=await browser.newPage();
     await unauthorized.goto(origin);
     await request(unauthorized,'/api/game-loop/'+projectId,'POST',{action:'approve'},403);
+    if (integrity) await request(unauthorized,endpoint,'POST',{...approval,commandId:randomUUID()},403);
     await unauthorized.close();
     const accepted=await request(reopened,endpoint,'POST',approval,200);
     assert.equal(accepted.phase,'accepted');
@@ -240,6 +271,43 @@ try {
     const prior=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Prior download unavailable');return response.text();},'/api/builds/'+projectId+'/'+candidate.buildId+'/download?format=html');
     assert.equal(createHash('sha256').update(prior).digest('hex'),candidate.htmlSha);
     evidence('durable-approval-verified',{projectId,runId,buildId:candidate.buildId,nextRunId:next.id});
+    if (integrity) {
+      const queued=(await request(reopened,endpoint)).state;
+      assert.equal(queued.id,next.id);assert.equal(queued.phase,'planning');assert.equal(queued.modelCalls,0);
+      // Safe pause / offline backup / restore rehearsal on synthetic data only.
+      // Keep the original volume untouched; never start old and new writers together.
+      await killProcess(server);
+      backupRoot=fs.mkdtempSync(path.join(os.tmpdir(),'forge-recovery-backup-'));
+      fs.cpSync(privateRoot,backupRoot,{recursive:true});
+      const {DatabaseSync}=process.getBuiltinModule('node:sqlite');
+      const backupDb=new DatabaseSync(path.join(backupRoot,'queue.sqlite'),{readOnly:true});
+      try {assert.equal(backupDb.prepare('PRAGMA integrity_check').get().integrity_check,'ok');}
+      finally {backupDb.close();}
+      durableEnv.AI_GAME_DURABLE_ROOT=backupRoot;
+      durableEnv.AI_GAME_DURABLE_VERIFY='0';
+      await start(port,false);await reopened.reload();
+      const paused=(await request(reopened,endpoint)).state;
+      assert.equal(paused.id,queued.id);assert.equal(paused.revision,queued.revision);assert.equal(paused.deadlineAt,queued.deadlineAt);
+      await request(reopened,endpoint,'POST',{...nextCommand,commandId:randomUUID()},503);
+      await request(reopened,endpoint,'POST',{...approval,commandId:randomUUID()},503);
+      await request(reopened,endpoint,'POST',{action:'cancel',runId:queued.id,expectedRevision:queued.revision,commandId:randomUUID()},503);
+      const old=await request(reopened,'/api/game-loop/'+projectId,'POST',{action:'approve'},409);
+      assert.match(old.error,/Durable Verify requires the Forge command service/);
+      assert.ok((await request(reopened,'/api/projects')).projects.some(project=>project.sessionId===projectId));
+      const pausedPreview=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Paused preview unavailable');return response.text();},'/api/preview/'+projectId);
+      assert.equal(createHash('sha256').update(pausedPreview).digest('hex'),candidate.htmlSha);
+      evidence('paused-backup-verified',{projectId,runId:queued.id,acceptedBuildId:candidate.buildId});
+      await killProcess(server);durableEnv.AI_GAME_DURABLE_VERIFY='1';await start(port,false);startWorker(false);await reopened.reload();
+      const restored=await until('restored queued verify',90000,async()=>{
+        const value=await request(reopened,endpoint);assert.equal(value.state.id,queued.id);assert.equal(value.state.modelCalls,0);
+        assert.equal(value.state.deadlineAt,queued.deadlineAt);assert.ok(!['needs-human','cancelled','accepted'].includes(value.state.phase));
+        return value.state.phase==='awaiting-approval'&&!value.running?value:null;
+      });
+      assert.equal(restored.report.status,'passed');
+      const restoredPrior=await reopened.evaluate(async url=>{const response=await fetch(url);if(!response.ok)throw new Error('Restored history unavailable');return response.text();},'/api/builds/'+projectId+'/'+candidate.buildId+'/download?format=html');
+      assert.equal(createHash('sha256').update(restoredPrior).digest('hex'),candidate.htmlSha);
+      evidence('backup-restore-verified',{projectId,runId:queued.id,reportId:restored.state.reportId,priorBuildId:candidate.buildId});
+    }
   }
 } finally {
   await browser?.close();
@@ -256,4 +324,5 @@ try {
   }
   fs.rmSync(root, {recursive:true, force:true});
   if (privateRoot) fs.rmSync(privateRoot,{recursive:true,force:true});
+  if (backupRoot) fs.rmSync(backupRoot,{recursive:true,force:true});
 }
