@@ -1,6 +1,6 @@
 // Actual packager and independent worker processes; no Docker report is mocked.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import './forge-worker-loader.mjs';
-const {enqueueDurableVerify,openVerifyStore}=await import('../lib/agent-loop/durable-verify.ts');
+const {enqueueDurableVerify,openVerifyStore,durableBuildDownload}=await import('../lib/agent-loop/durable-verify.ts');
 const repository=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 function fixture(t) {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-durable-build-'));
@@ -66,4 +66,20 @@ test('tampered frozen input is rejected before planning and produces no candidat
   assert.equal(failed.buildId,null);
   assert.equal(failed.modelCalls,0);
   assert.deepEqual(fs.readdirSync(path.join(f.project,'output')),[]);
+});
+
+
+test('private ZIP and colocated checksum tampering cannot pass trusted download integrity',t=>{
+  const f=fixture(t);assert.equal(f.step().phase,'building');const built=f.step();
+  const directory=path.join(f.privateRoot,'builds',f.projectId,f.run.runId,built.buildId,'output/builds',built.buildId);
+  const zip=path.join(directory,'game.zip'),checksum=path.join(directory,'game.zip.sha256');
+  const original=fs.readFileSync(zip),originalChecksum=fs.readFileSync(checksum);
+  assert.ok(durableBuildDownload(f.projectId,built.buildId,'zip').content.equals(original));
+  const changed=Buffer.concat([original,Buffer.from('tamper')]);
+  fs.writeFileSync(zip,changed);fs.writeFileSync(checksum,createHash('sha256').update(changed).digest('hex')+'\n');
+  assert.throws(()=>durableBuildDownload(f.projectId,built.buildId,'zip'),/artifact digest mismatch/i);
+  assert.throws(()=>durableBuildDownload(f.projectId,built.buildId,'html'),/artifact digest mismatch/i);
+  fs.writeFileSync(zip,original);fs.writeFileSync(checksum,originalChecksum);
+  const manifest=path.join(directory,'manifest.json');fs.appendFileSync(manifest,'\n');
+  assert.throws(()=>durableBuildDownload(f.projectId,built.buildId,'html'),/artifact digest mismatch/i);
 });

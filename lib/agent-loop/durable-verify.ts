@@ -31,7 +31,7 @@ interface Manifest {
 export interface DurableRun {
   runId: string; projectId: string; phase: string; revision: number;
   createdAt: number; deadlineAt: number; inputSha: string; modelCalls: number;
-  contractSha: string | null; buildId: string | null; htmlSha: string | null;
+  contractSha: string | null; buildId: string | null; htmlSha: string | null; artifactSha: string | null;
   reportId: string | null; reportSha: string | null; reportStatus: string | null;
 }
 export interface DurableLease extends DurableRun {
@@ -169,10 +169,27 @@ export function enqueueDurableVerify(projectId:string,workspace:string,commandId
 function buildRoot(root:string,run:DurableRun) {
   return safePath(root,'builds/'+checkId(run.projectId)+'/'+checkId(run.runId)+'/'+checkId(run.buildId||''));
 }
-function checkedBuild(root:string,run:DurableRun) {
-  const html=readBuildDownload(buildRoot(root,run),run.buildId!,'html').content;
-  if (sha(html)!==run.htmlSha) throw new Error('Candidate HTML digest mismatch');
-  return html.toString('utf8');
+/** Bind the exact exported bytes, not a checksum stored beside mutable bytes. */
+function artifactIdentity(root:string,buildId:string,html=readBuildDownload(root,buildId,'html')) {
+  const zip=readBuildDownload(root,buildId,'zip');
+  const prefix='output/builds/'+checkId(buildId)+'/';
+  const files:[string,Buffer][]=[['index.html',html.content],['game.zip',zip.content],
+    ['manifest.json',readBounded(root,prefix+'manifest.json',64000)],
+    ['game.zip.sha256',readBounded(root,prefix+'game.zip.sha256',128)]];
+  const artifactSha=sha(JSON.stringify({schemaVersion:1,buildId,entries:files.map(([name,content])=>({name,bytes:content.length,sha256:sha(content)}))}));
+  return {html,zip,artifactSha};
+}
+function checkedBuild(root:string,run:DurableRun,allowHistoricalHtml=false) {
+  const location=buildRoot(root,run),html=readBuildDownload(location,run.buildId!,'html');
+  if (sha(html.content)!==run.htmlSha) throw new Error('Candidate HTML digest mismatch');
+  if (!run.artifactSha) {
+    // A v2 archive retains its independently anchored HTML, not a trusted ZIP.
+    if (!allowHistoricalHtml) throw new Error('Candidate lacks trusted artifact digest; verify again');
+    return {html,zip:null};
+  }
+  const artifact=artifactIdentity(location,run.buildId!,html);
+  if (artifact.artifactSha!==run.artifactSha) throw new Error('Candidate artifact digest mismatch');
+  return artifact;
 }
 function reportRelative(run:DurableRun) {return 'reports/'+checkId(run.projectId)+'/'+checkId(run.runId)+'/'+checkId(run.reportId||'')+'.json';}
 function checkedReport(root:string,run:DurableRun):QualityReport {
@@ -204,16 +221,16 @@ export async function executeVerifyJob(root:string,store:VerifyJobStore,lease:Du
       const build=buildGame(stage);
       if (!build.success || !build.buildId) throw new Error('Candidate build failed');
       const htmlSha=sha(build.html);
-      const saved=readBuildDownload(stage,build.buildId,'html').content;
-      if (sha(saved)!==htmlSha) throw new Error('Candidate build digest mismatch');
+      const artifact=artifactIdentity(stage,build.buildId);
+      if (sha(artifact.html.content)!==htmlSha) throw new Error('Candidate build digest mismatch');
       syncTree(stage);
       const parent=mkdir(root,'builds/'+lease.projectId+'/'+lease.runId);
       fs.renameSync(stage,path.join(parent,checkId(build.buildId))); syncFile(parent);
-      result={buildId:build.buildId,htmlSha}; break;
+      result={buildId:build.buildId,htmlSha,artifactSha:artifact.artifactSha}; break;
     }
     case 'testing': {
       if (lease.contractSha!==manifest.contractSha) throw new Error('Contract identity mismatch');
-      const html=checkedBuild(root,lease), stage=attemptRoot(root,lease);
+      const html=checkedBuild(root,lease).html.content.toString('utf8'), stage=attemptRoot(root,lease);
       const {report}=await runIsolatedQuality({workspaceRoot:stage,html,contract,signal,forceIsolation:true});
       if (report.gameSha256!==lease.htmlSha || report.contractSha256!==lease.contractSha) throw new Error('Worker evidence mismatch');
       const raw=JSON.stringify(report,null,2), reportSha=sha(raw);
@@ -284,15 +301,16 @@ export function durableBuildDownload(projectId:string,buildId:string,format:'htm
   try {
     const run=store.runForBuild(projectId,buildId) as DurableRun|null;
     if (!run) return null;
-    checkedBuild(root,run);
-    return readBuildDownload(buildRoot(root,run),buildId,format);
+    const artifact=checkedBuild(root,run,format==='html');
+    if (format==='zip'&&!artifact.zip) throw new Error('Historical ZIP lacks trusted artifact digest');
+    return format==='html'?artifact.html:artifact.zip;
   } finally {store.close();}
 }
 export function durablePreview(projectId:string) {
   const data=durableMetadata(projectId);
   if (!data) return null;
   const visible=['awaiting-approval','accepted'].includes(data.run.phase)?data.run:data.accepted;
-  return visible?checkedBuild(privateVerifyRoot(),visible):null;
+  return visible?checkedBuild(privateVerifyRoot(),visible,visible.phase==='accepted').html.content.toString('utf8'):null;
 }
 export function approveDurableVerify(projectId:string,workspace:string,input:{commandId:string;runId:string;expectedRevision:number;candidateBuildId:string;reportId:string;reviewed:boolean}) {
   const root=privateVerifyRoot(),store=openVerifyStore(root);
@@ -304,7 +322,7 @@ export function approveDurableVerify(projectId:string,workspace:string,input:{co
       checkLiveInputs(workspace,manifest); checkedBuild(root,run); checkedReport(root,run);
     }
     return store.approve({projectId,commandId:input.commandId,runId:run.runId,expectedRevision:input.expectedRevision,
-      buildId:input.candidateBuildId,reportId:input.reportId,inputSha:run.inputSha,htmlSha:run.htmlSha,reportSha:run.reportSha,reviewed:input.reviewed});
+      buildId:input.candidateBuildId,reportId:input.reportId,inputSha:run.inputSha,htmlSha:run.htmlSha,artifactSha:run.artifactSha,reportSha:run.reportSha,reviewed:input.reviewed});
   } finally {store.close();}
 }
 export function cancelDurableVerify(projectId:string,input:{commandId:string;runId:string;expectedRevision:number}) {

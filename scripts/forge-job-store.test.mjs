@@ -11,6 +11,7 @@ import { VerifyJobStore } from '../lib/agent-loop/job-store.mjs';
 const inputSha = 'a'.repeat(64);
 const contractSha = 'b'.repeat(64);
 const htmlSha = 'c'.repeat(64);
+const artifactSha = 'f'.repeat(64);
 const reportSha = 'd'.repeat(64);
 const projectId = '00000000-0000-4000-8000-000000000001';
 const command = (overrides = {}) => ({projectId, commandId:randomUUID(), inputSha, durationMs:120000, ...overrides});
@@ -63,7 +64,8 @@ test('verify state machine validates evidence and reaches approval without a mod
   const building = store.claim('worker', 10000);
   const buildId = randomUUID();
   assert.throws(() => store.complete(completion(building, {buildId})), /digest/i);
-  assert.equal(store.complete(completion(building, {buildId, htmlSha})).phase, 'testing');
+  assert.throws(() => store.complete(completion(building, {buildId, htmlSha})), /digest/i);
+  assert.equal(store.complete(completion(building, {buildId, htmlSha, artifactSha})).phase, 'testing');
   const testing = store.claim('worker', 10000);
   const reportId = randomUUID();
   assert.equal(store.complete(completion(testing, {reportId, reportSha, reportStatus:'passed'})).phase, 'reviewing');
@@ -88,7 +90,7 @@ test('failed test cannot reach approval and cancel fences late completion', t =>
   assert.throws(() => store.complete(completion(lease, {contractSha})), /stale lease/i);
   run = store.createVerify(command());
   store.complete(completion(store.claim('worker', 10000), {contractSha}));
-  store.complete(completion(store.claim('worker', 10000), {buildId:randomUUID(), htmlSha}));
+  store.complete(completion(store.claim('worker', 10000), {buildId:randomUUID(), htmlSha, artifactSha}));
   const failed = store.complete(completion(store.claim('worker', 10000), {reportId:randomUUID(), reportSha, reportStatus:'failed'}));
   assert.equal(failed.phase, 'needs-human');
   assert.equal(store.claim('worker', 10000), null);
@@ -173,13 +175,15 @@ test('human approval binds exact evidence; accepted pointer survives a new candi
   const first=store.createVerify(command({expectedRunId:null,expectedRevision:null}));
   store.complete(completion(store.claim('worker',10000),{contractSha}));
   const buildId=randomUUID(),reportId=randomUUID();
-  store.complete(completion(store.claim('worker',10000),{buildId,htmlSha}));
+  store.complete(completion(store.claim('worker',10000),{buildId,htmlSha,artifactSha}));
   store.complete(completion(store.claim('worker',10000),{reportId,reportSha,reportStatus:'passed'}));
   const candidate=store.complete(completion(store.claim('worker',10000)));
-  const approval={projectId,commandId:randomUUID(),runId:first.runId,expectedRevision:candidate.revision,buildId,reportId,inputSha,htmlSha,reportSha,reviewed:true};
+  const approval={projectId,commandId:randomUUID(),runId:first.runId,expectedRevision:candidate.revision,buildId,reportId,inputSha,htmlSha,artifactSha,reportSha,reviewed:true};
   assert.throws(()=>store.approve({...approval,reviewed:false}),/review required/i);
   assert.throws(()=>store.approve({...approval,buildId:randomUUID()}),/candidate identity/i);
   assert.throws(()=>store.approve({...approval,expectedRevision:0}),/candidate identity/i);
+  assert.throws(()=>store.approve({...approval,artifactSha:null}),/candidate identity/i);
+  assert.throws(()=>store.approve({...approval,artifactSha:'e'.repeat(64)}),/candidate identity/i);
   const accepted=store.approve(approval);
   assert.equal(accepted.phase,'accepted');
   assert.deepEqual(store.approve(approval),accepted);
@@ -191,4 +195,36 @@ test('human approval binds exact evidence; accepted pointer survives a new candi
   assert.deepEqual(store.approve(approval),accepted);
   assert.throws(()=>store.approve({...approval,commandId:randomUUID()}),/candidate identity/i);
   assert.equal(store.latestRun(projectId).runId,second.runId);
+});
+
+// Simulate a real v2 database layout without granting trust to its existing bytes.
+test('v2 migration preserves accepted history but never backfills artifact trust', t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-schema-migration-'));
+  const filename=path.join(root,'queue.sqlite');
+  const {DatabaseSync}=process.getBuiltinModule('node:sqlite');
+  let store=new VerifyJobStore(filename);
+  t.after(()=>{store?.close();fs.rmSync(root,{recursive:true,force:true});});
+  function candidate(overrides={}) {
+    const run=store.createVerify(command(overrides));
+    store.complete(completion(store.claim('worker',10000),{contractSha}));
+    const buildId=randomUUID(),reportId=randomUUID();
+    store.complete(completion(store.claim('worker',10000),{buildId,htmlSha,artifactSha}));
+    store.complete(completion(store.claim('worker',10000),{reportId,reportSha,reportStatus:'passed'}));
+    const final=store.complete(completion(store.claim('worker',10000)));
+    return {projectId,commandId:randomUUID(),runId:run.runId,expectedRevision:final.revision,buildId,reportId,inputSha,htmlSha,artifactSha,reportSha,reviewed:true};
+  }
+  const first=candidate();const accepted=store.approve(first);
+  const pending=candidate({expectedRunId:first.runId,expectedRevision:accepted.revision});
+  store.close();store=null;
+  const db=new DatabaseSync(filename);
+  try{db.exec('ALTER TABLE runs DROP COLUMN artifact_sha; PRAGMA user_version=2;');}finally{db.close();}
+  store=new VerifyJobStore(filename);
+  assert.equal(store.acceptedRun(projectId).runId,first.runId);
+  assert.equal(store.acceptedRun(projectId).htmlSha,htmlSha);
+  assert.equal(store.acceptedRun(projectId).artifactSha,null);
+  assert.equal(store.getRun(pending.runId).artifactSha,null);
+  assert.throws(()=>store.approve(pending),/candidate identity/i);
+  assert.throws(()=>store.approve({...pending,artifactSha:null}),/candidate identity/i);
+  assert.equal(store.getRun(pending.runId).phase,'awaiting-approval');
+  assert.equal(store.acceptedRun(projectId).runId,first.runId);
 });
