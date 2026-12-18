@@ -47,3 +47,49 @@
 - `sandbox/scoped-browser.cjs` and shared protocol: separate fixed worker mode in the existing image. The host uses the same real shared Docker adapter and quota, requires the private dispatch root and pinned image, never falls back to an unisolated browser, mounts only the staged bounded job read-only. Existing worker protocol is unchanged. Container browser receives exact in-memory routes, CSP sandbox allow-scripts (no allow-same-origin), no external connections, service workers blocked, bounded fixed checks and screenshot bytes. Report identity binds the attempt and build digest; host checks ordered assertions, screenshot hashes, status and fresh candidate lease/revision/source before returning evidence. The browser's DOM/state is not an independent semantic oracle; screenshot difference is only a smoke observation, not proof of intended gameplay or fairness. No candidate approval or accepted pointer is written. The separate trusted production command layer still needs durable evidence references, integration with unified leases, cancellation and abandoned staging reconciliation.
 - RED: `node --test scripts/scoped-build.test.mjs` missing module. GREEN: 4/4 new protocol tests covering inert packaging (candidate throw not executed), malformed syntax, external/missing static import, duplicate path, altered source, mutable image, mismatched report/attempt/checks, screenshot digest and inconsistent result. Synthetic PNG header bytes in protocol unit tests are not actual screenshots. Local Node 22.16.0 combined suite 65/65, four actual packager/maintenance tests 4/4, typecheck and lint pass; diff check clean. Local Docker is absent. A diagnostic using only tracked V0 with system Chromium and a local input/launch test shim failed at page.goto with `net::ERR_BLOCKED_BY_ADMINISTRATOR`; no successful browser observation, no policy bypass, no Docker evidence claimed locally.
 - Independent CI adds actual pinned-Docker V0 smoke and two synthetic negatives (keyboard movement disabled after successful startup, external script attempt blocked/rejected), archives report and real before/after PNG files if captured, and checks shared slot/waiter cleanup. It must execute on Linux CI before acceptance; no fake green result. No new model calls or untrusted code executed in the host, no Charger implementation or release. R1.3 remains partial.
+
+## December 18 native pilot and controlled browser recovery
+
+The [failed Docker run](https://github.com/1998x-stack/GameForge/actions/runs/50026153174) at `bbe22f7` passed startup only. Replaying the archived reference source in Chromium reproduced both a focus problem (Resume kept button focus and the player stayed at x=160) and an exception when Playwright's service worker shim accessed the sandboxed navigator. The worker now clicks the canvas before sending ArrowRight, checks opaque origin and unavailable service worker access before game scripts, forbids workers by CSP, and bypasses service workers in Chromium. The reference source is unchanged. [Verify 50210911359](https://github.com/1998x-stack/GameForge/actions/runs/50210911359) passed the real worker, negative controls and production smoke. A thrown error still fails verification even with all five observations passing.
+
+At `b13cfa3`, [Verify 50211538091](https://github.com/1998x-stack/GameForge/actions/runs/50211538091) and [durable recovery 50211538135](https://github.com/1998x-stack/GameForge/actions/runs/50211538135) passed. The scoped-build artifact includes a synthetic two-file regression, real browser rejection, one fixture response to the movement failure and a passing revision 2. Attempts are reserved before launch with a limit of five per scoped run. The private candidate database records exact evidence and validates its digest, report, screenshots and source version on inspection. An interrupted attempt without a result cannot pass. Candidate and model databases migrate from schema 1 to 2 on open. Back up the entire stopped private volume before migration. Schema 1 binaries must not open schema 2.
+
+The [reference](https://github.com/1998x-stack/GameForge/actions/runs/50212896146), [Verify](https://github.com/1998x-stack/GameForge/actions/runs/50212896120) and [recovery](https://github.com/1998x-stack/GameForge/actions/runs/50212896078) checks passed at `8469db0`. Local reference checks matched 100 trajectories at 2,000 checkpoints, and killed 16/16 predeclared valid V0 mutants with no critical misses. These checks cover V0 only.
+
+[Sanitized records](evidence/r1-pilot-20261218.json) preserve source identities, receipts, unknown outcomes and the separate Linux concurrency experiment. In the first three native trials, resume-input had an unknown outcome after 123.096 s. Movement-regression received one complete streamed response (10,398 reported tokens, 31.934 s through patch application), exactly restored the V0 source digest and passed five checks in a separate Linux Docker process (3.251 s). This local run used the ARM development image with Playwright Chromium and Node 22. The first mission stream ended with zero proposal bytes, without a normal stop. Both uncertain operations retain 60,000 reserved tokens each. Actual usage for those calls and monetary cost are unknown. No automatic resend. The known Pi credential was absent from the 29 files scanned across these three private pilot directories. These are distinct tasks and transport versions. Pooling their success rates would be misleading.
+
+In the separate repository Dockerfile run at `72a6f75`, three waves of four fresh processes each verified a uniquely marked project. Twelve of twelve completed, with no cross-project reads accepted. Observed peak occupancy was two active and two waiting, p50 3,553 ms, p95 5,559 ms, no remaining slots, waiters or matching containers. This short run is descriptive and does not establish a long-running reliability threshold.
+
+### Reproduction
+
+Use Node 22.16+ and npm ci. Run the following from a clean checkout. For Docker runs use Linux with a private local volume and an idle worker namespace. Set ROOT to an absolute, canonical, unused location outside the checkout. Use the same image and release hashes when reproducing a particular run.
+
+```sh
+node --test scripts/roguelite-v0.test.mjs scripts/roguelite-browser.test.mjs
+node scripts/roguelite-v0-mutation.mjs "$ROOT-mutation.json"
+docker build -f sandbox/Dockerfile -t gameforge-r1:mission .
+export AI_GAME_SANDBOX_IMAGE="$(docker image inspect --format='{{.Id}}' gameforge-r1:mission)"
+export AI_GAME_RELEASE_SHA="$(git rev-parse HEAD)"
+export AI_GAME_SANDBOX_MODE=required
+node --experimental-strip-types scripts/scoped-build-docker.mjs "$ROOT-smoke"
+node --experimental-strip-types scripts/scoped-concurrency.mjs "$ROOT-cohort"
+```
+
+The following commands are separate operations. The first two send **real model requests** and require explicit authorization. Each needs a fresh directory. GameForge reads the configured Pi model, pinned HTTPS endpoint and pinned credential variable reference. It dispatches through its native SDK adapter with no SDK retries. No Pi shell, tools, sessions, extensions or additional provider fallbacks are enabled.
+
+```sh
+node scripts/scoped-pilot.mjs movement-regression "$ROOT-movement" --authorize-one-iagent-call
+node scripts/scoped-pilot.mjs mission-001 "$ROOT-mission" --authorize-two-scoped-calls
+```
+
+Keep the private stores local. For separate verification copy only candidate.json and outcome.json into an empty 0700 directory on the trusted Linux verifier. Supply SHA from the original applied receipt. Run the following with the Docker settings above, a service-private dispatch directory, and PILOT pointing to that verification directory. Return the verification subdirectory to the original pilot for offline replay.
+
+```sh
+export AI_GAME_DURABLE_ROOT="$ROOT-dispatch"
+node --experimental-strip-types scripts/verify-pilot.mjs "$PILOT" "$SHA"
+node scripts/replay-pilot.mjs "$ORIGINAL_PILOT"
+```
+
+Replay rechecks stored revision bytes, receipt links, screenshot digests and available traces without dispatching anything. It requires a trusted private store. It does not attest a compromised database. The separate verifier's phase checks use axis-aligned probes, and its screenshots cover startup and movement. Human review of visibility, fairness and feel remains required. No automatic approval.
+
+`node scripts/benchmark-pilot.mjs` emits the offline 18-trial design. With a complete results JSON array as argument it checks trial identities and computes Wilson intervals, paired exact tests with Bonferroni adjustment, and successful latency quantiles. This is an accounting tool, not a six-arm execution engine. No formal sample size or improvement claim follows from the engineering trials.

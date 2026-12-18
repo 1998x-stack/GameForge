@@ -1,0 +1,577 @@
+{
+  "schemaVersion": 1,
+  "classification": "exploratory engineering pilots, outside G0-G5",
+  "runs": [
+    {
+      "task": "resume-input",
+      "runId": "08aa61b1-9b9b-4fd0-830f-567e642349e1",
+      "operationId": "f834aefc-1ebd-499e-9e84-5d8a8b9677cc",
+      "startedAt": 1797561927232,
+      "endedAt": 1797562050328,
+      "commit": "228c8fefebcd8549bdea33a8bc6921f1511536b0",
+      "tree": "e183f7d0e0ae6399539a0fef909f0305d14c6bf5",
+      "node": "v22.24.0",
+      "provider": "iagent",
+      "model": "iagent/standard",
+      "maxCalls": 1,
+      "maxTokens": 60000,
+      "maxOutputTokens": 32000,
+      "cost": null,
+      "sourceSha": "e68bc72fa801b765c4f36cd03fe03c48362689f3973a77ca964fe02cec3986ed",
+      "result": {
+        "state": "needs-human",
+        "reason": "unknown-provider-outcome"
+      },
+      "calls": 1,
+      "chargedOrReservedTokens": 60000,
+      "actualTokens": null,
+      "verification": []
+    },
+    {
+      "task": "movement-regression",
+      "runId": "e187c804-edd6-4c57-bd65-96e74046c890",
+      "operationId": "116a308d-db7d-42a0-997e-93fd95f6b3cc",
+      "startedAt": 1797562120149,
+      "endedAt": 1797562152083,
+      "commit": "4e7f5ef153d96ff05a02bc54cf3d75678010147f",
+      "tree": "19e63d8b80ea9ade7d5523f50b69f105c45c7db0",
+      "node": "v22.24.0",
+      "provider": "iagent",
+      "model": "iagent/standard",
+      "maxCalls": 1,
+      "maxTokens": 60000,
+      "maxOutputTokens": 32000,
+      "cost": null,
+      "sourceSha": "0449ba011cdf2c06d1af97ca21e4b7089792435a956af94dde6ef0471ab8ef49",
+      "result": {
+        "state": "applied",
+        "receipt": {
+          "runId": "e187c804-edd6-4c57-bd65-96e74046c890",
+          "projectId": "0bc45f63-dd25-44f9-b135-bb40f632a903",
+          "commandId": "116a308d-db7d-42a0-997e-93fd95f6b3cc",
+          "baseRevision": 0,
+          "baseSha": "0449ba011cdf2c06d1af97ca21e4b7089792435a956af94dde6ef0471ab8ef49",
+          "revision": 1,
+          "sha": "e68bc72fa801b765c4f36cd03fe03c48362689f3973a77ca964fe02cec3986ed",
+          "resultSha": "a8316d6fe8c667458477ce66c167133912f0732b32b255f89a5de2b5afaf6e90",
+          "payloadSha": "21ee4703d745cc611728d56979d4a70300e99d500e262e6e3ee0cdf53315b2f2",
+          "receiptSha": "05c43854df7d1b0eecf6b0c18fedb82fb595d20aee4ce75251e374585da9a424"
+        }
+      },
+      "diagnostics": [
+        {
+          "stage": "first-chunk",
+          "at": 1797562121201
+        },
+        {
+          "stage": "stream-ended",
+          "chunks": 1380,
+          "bytes": 3703,
+          "finished": true,
+          "usageReceived": true,
+          "at": 1797562152078
+        }
+      ],
+      "calls": 1,
+      "chargedOrReservedTokens": 10398,
+      "actualTokens": 10398,
+      "verification": [
+        {
+          "task": "movement-regression",
+          "attemptId": "4a755d03-2ab0-4188-acb0-f86e62209c59",
+          "startedAt": 1797562241619,
+          "endedAt": 1797562244870,
+          "sourceSha": "e68bc72fa801b765c4f36cd03fe03c48362689f3973a77ca964fe02cec3986ed",
+          "buildSha": "8d4e6ba7ebaa696e51cec287d8d016339de66f06e8d229dfc8b887d1512f278c",
+          "releaseSha": "c92bebf845bbe76209c57490d2f957db0ec70655",
+          "image": "sha256:f178174fcf0b2f9d6ad3a0e69b52430705ffb8bf57f84815dfb8a7bc8c2150a6",
+          "reportSha": "23631754ab1e880796ccf0a2a1f2b2f9953726f9d069e326d675879d15716fad",
+          "smoke": "passed",
+          "verifierSha": "7f2fadd5005d0fe70f0bf64c77ce68d12e531791d08bb9abd715ea6e9941a1ea"
+        }
+      ]
+    },
+    {
+      "task": "mission-001",
+      "contractSha": "33fa31f49b98b9e6cb25168e6a9bac203e467b3dc80f8912adfe04610e45f09d",
+      "runId": "bf03fdc3-3972-42f4-a110-92e63159ad56",
+      "operationId": "054347e4-adb2-4e7a-ba25-0afbd077f2be",
+      "startedAt": 1797562264318,
+      "endedAt": 1797562475202,
+      "commit": "a9204546bb049e335c2fbfb9c41ae6d708d093c7",
+      "tree": "ece640ce671f2b12d22958d61893311929bc7bab",
+      "node": "v22.24.0",
+      "provider": "iagent",
+      "model": "iagent/standard",
+      "maxCalls": 1,
+      "maxTokens": 60000,
+      "maxOutputTokens": 32000,
+      "cost": null,
+      "sourceSha": "e68bc72fa801b765c4f36cd03fe03c48362689f3973a77ca964fe02cec3986ed",
+      "result": {
+        "state": "needs-human",
+        "reason": "unknown-provider-outcome"
+      },
+      "diagnostics": [
+        {
+          "stage": "first-chunk",
+          "at": 1797562265924
+        },
+        {
+          "stage": "stream-ended",
+          "chunks": 8392,
+          "bytes": 0,
+          "finished": false,
+          "usageReceived": true,
+          "at": 1797562475198
+        },
+        {
+          "stage": "failed",
+          "httpStatus": null,
+          "at": 1797562475201
+        }
+      ],
+      "calls": 1,
+      "chargedOrReservedTokens": 60000,
+      "actualTokens": null,
+      "verification": []
+    }
+  ],
+  "concurrency": {
+    "startedAt": 1797562709017,
+    "endedAt": 1797562725108,
+    "release": "72a6f757516b96f41d98ff45bd4dd9a985db8aa6",
+    "image": "sha256:7d6ff1d006cb0c7e30e843a07e5b2e31f16fb754122534763b6ce2f472123431",
+    "node": "v22.23.5",
+    "projects": 12,
+    "failures": 0,
+    "peak": 2,
+    "queued": 2,
+    "remaining": 0,
+    "containers": 0,
+    "p50": 3553,
+    "p95": 5559,
+    "attempts": [
+      {
+        "round": 0,
+        "runId": "92e022c5-4e49-45f5-897c-28fedc348a69",
+        "projectId": "94a8d66e-3340-4e65-84bd-77ce3dba64ad",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "2c0d69e3-eb5d-4b4b-bb59-2b5268ce2129",
+            "revision": 0,
+            "startedAt": 1797562709124,
+            "endedAt": 1797562712024,
+            "evidenceSha": "9bfacb6f6c22c31dd650288e9b52dcbb2f63ea82865c175d48249cc40aaf69d9"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3041
+      },
+      {
+        "round": 0,
+        "runId": "22e57f5e-8505-4126-9247-849974f794ae",
+        "projectId": "09fd0133-aa93-4a2c-9143-69a8981d620f",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "0d77cbb5-ac9f-4158-abb6-6af5f1e82803",
+            "revision": 0,
+            "startedAt": 1797562709111,
+            "endedAt": 1797562712061,
+            "evidenceSha": "9edd7aa9272d4119100c14b191dd77710f40b34ea184a132b9b8381b1f64adc0"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3056
+      },
+      {
+        "round": 0,
+        "runId": "85bc3a26-e8e0-4e2e-b4e7-4429aaff7d70",
+        "projectId": "e2092073-251d-48b6-b304-452f1ccfb2c9",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "6fc7cbb2-b172-4ff8-87cc-e5e8e5633945",
+            "revision": 0,
+            "startedAt": 1797562709103,
+            "endedAt": 1797562714350,
+            "evidenceSha": "a229209bcf029b4082164d6a788dcbb44239eb70dca6d8fd6ffb4856caed01c2"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5369
+      },
+      {
+        "round": 0,
+        "runId": "f9a682c9-a503-4ca9-b660-a23e297cb236",
+        "projectId": "aa3453c9-66bf-4841-b94e-aaaa6372944f",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "1d8aa527-ca1f-44e2-b052-661ab9710f27",
+            "revision": 0,
+            "startedAt": 1797562709092,
+            "endedAt": 1797562714399,
+            "evidenceSha": "aa615158d15924c5a4afbda7f09f57410b509dc6c0b90cdd490d8739be8223a7"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5406
+      },
+      {
+        "round": 1,
+        "runId": "748b9551-4734-4dc0-a803-6ad423039056",
+        "projectId": "34ee9be3-7fbc-42f0-a16b-f0f191f3c4e5",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "bffc8cc1-06a9-4b94-93e3-c0ed91315cde",
+            "revision": 0,
+            "startedAt": 1797562714706,
+            "endedAt": 1797562717964,
+            "evidenceSha": "dccef2222f67ed80310eaa62796251193c876df58306bb4ebad664636912638b"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3543
+      },
+      {
+        "round": 1,
+        "runId": "5c9ff5ac-4c08-4541-925f-f70bd2172701",
+        "projectId": "5eeb4679-6f29-4532-9fbb-a46eb5356e65",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "7d20b944-c2a7-429f-bbbb-3a54fe9d47c2",
+            "revision": 0,
+            "startedAt": 1797562714665,
+            "endedAt": 1797562717976,
+            "evidenceSha": "3633265b61960d8235ef03853605d425fcc4b7271045f7d151e9eaa7166e8172"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3553
+      },
+      {
+        "round": 1,
+        "runId": "f02edfa3-b7bf-4a60-b835-900f56213ea7",
+        "projectId": "98f5d9d2-0294-4973-9071-cc3076549ab3",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "8f288068-a181-4c37-bd65-eb14d6497202",
+            "revision": 0,
+            "startedAt": 1797562714684,
+            "endedAt": 1797562719468,
+            "evidenceSha": "4a8a4a73d5d51ae2bff010ce94e264a45547f6adbadc84fdd70864de4b02381c"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5057
+      },
+      {
+        "round": 1,
+        "runId": "803f374e-4437-42d5-bc2f-f902c3c2f7ea",
+        "projectId": "17518b9d-e647-4786-b0a0-d543c9094444",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "f2d048e6-0ce0-48db-9e3f-4b3c6b1df6a6",
+            "revision": 0,
+            "startedAt": 1797562714741,
+            "endedAt": 1797562719503,
+            "evidenceSha": "767e0e8bbab3dd0c59291b6b019f2c180650c3d14fe887f411954618bcdb899a"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5076
+      },
+      {
+        "round": 2,
+        "runId": "794f5f9b-3800-4b0f-84f5-657a785be40c",
+        "projectId": "da010d7a-03a6-4a5b-8c87-4357d93418b2",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "65ba8e54-a240-4311-882e-995ec768372d",
+            "revision": 0,
+            "startedAt": 1797562719607,
+            "endedAt": 1797562722605,
+            "evidenceSha": "241048a7681123043b2a35b07fe36151db883c07d88b1a26b9c45e4a5a033273"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3153
+      },
+      {
+        "round": 2,
+        "runId": "abef7d90-2efd-4047-8d0a-ae9810f193b0",
+        "projectId": "e5acddb2-1acd-4a5b-a572-bf899be99d52",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "c48b528a-a205-46dc-a192-f7f308a03b64",
+            "revision": 0,
+            "startedAt": 1797562719603,
+            "endedAt": 1797562722672,
+            "evidenceSha": "e96c43eb15e613a829816fa0aa51ac65a07100a3e1133ca4f146f0128616fd45"
+          }
+        ],
+        "ok": true,
+        "elapsed": 3176
+      },
+      {
+        "round": 2,
+        "runId": "30348214-16fa-4de4-83e3-196d0a18006a",
+        "projectId": "2a5c6830-b0a8-4f31-94da-47bc525fa74d",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "6a362ab6-354d-4ce2-a17a-db42a6d7537e",
+            "revision": 0,
+            "startedAt": 1797562719601,
+            "endedAt": 1797562725045,
+            "evidenceSha": "1951511a49bb4f2f0c8e14b5927a17a68d85979f002af94343847ba1ff4474a9"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5541
+      },
+      {
+        "round": 2,
+        "runId": "e968c471-a235-4d4a-9ba4-19cafa1da2d8",
+        "projectId": "3284891f-2b72-4d2f-9f0d-6b7bab45552a",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "attempts": [
+          {
+            "attemptId": "4f8b7fab-6f60-43f9-a313-bfe38896cbc0",
+            "revision": 0,
+            "startedAt": 1797562719621,
+            "endedAt": 1797562725069,
+            "evidenceSha": "f07dfc8f87729c891d867e3f18417296b2fc9118a3953e77d3316e40ebc6a147"
+          }
+        ],
+        "ok": true,
+        "elapsed": 5559
+      }
+    ]
+  },
+  "v0Mutation": {
+    "schemaVersion": 1,
+    "scope": "trusted-synthetic-v0-only",
+    "sourceSha256": "9175d31788f8b8e09172ff7847ec9c18958d1b3e0e06fd135847bcca85cf1263",
+    "oracleSha256": "55c0ae01f144f4e46a488c2cea44bcffccd263a02651a6b8d714c6b3e9149e45",
+    "baselineChecks": 16,
+    "attempted": 16,
+    "valid": 16,
+    "killed": 16,
+    "invalid": 0,
+    "mutationScore": 1,
+    "criticalMisses": [],
+    "rows": [
+      {
+        "id": "movement-speed",
+        "target": "movement",
+        "critical": false,
+        "sha256": "ed30b67fc274a7a4f526c23d300ac82708734b41a12a00576be8141f63c5e99e",
+        "status": "killed",
+        "failedChecks": [
+          "movement"
+        ]
+      },
+      {
+        "id": "wall-bypass",
+        "target": "wall",
+        "critical": true,
+        "sha256": "fb2ab30b2fd8e3305b23f205d6fa83d2b6cb09d206d3c07274570027de1f1ec6",
+        "status": "killed",
+        "failedChecks": [
+          "wall"
+        ]
+      },
+      {
+        "id": "missing-spawn",
+        "target": "spawn",
+        "critical": true,
+        "sha256": "f59c35d48ea074e54ed5d8427eafa8d03c5d21d27a5c4690a398697df61994bc",
+        "status": "killed",
+        "failedChecks": [
+          "spawn",
+          "seed",
+          "eventSequence"
+        ]
+      },
+      {
+        "id": "seed-ignored",
+        "target": "seed",
+        "critical": true,
+        "sha256": "54606543d1537a433aba7ded84f8581d05021fa0634093c75dd88cf0c6152a44",
+        "status": "killed",
+        "failedChecks": [
+          "seed"
+        ]
+      },
+      {
+        "id": "reverse-chase",
+        "target": "chase",
+        "critical": false,
+        "sha256": "483dd6f72e0a4ed61771c9d19d0ff7609ac030dda6e405048309586b16d0b857",
+        "status": "killed",
+        "failedChecks": [
+          "chase"
+        ]
+      },
+      {
+        "id": "score-omitted",
+        "target": "attackScore",
+        "critical": false,
+        "sha256": "e44be05149807655a996c7ef2fa247a6509a396a630396bafc70fe8c1ce3d64a",
+        "status": "killed",
+        "failedChecks": [
+          "attackScore",
+          "restart"
+        ]
+      },
+      {
+        "id": "enemy-survives-attack",
+        "target": "attackRemove",
+        "critical": true,
+        "sha256": "63448064b70ffb402ab97d600f72a578fd2c21551b5a9e3afa981a5eabc002df",
+        "status": "killed",
+        "failedChecks": [
+          "attackRemove"
+        ]
+      },
+      {
+        "id": "attack-cooldown-zero",
+        "target": "attackCooldown",
+        "critical": true,
+        "sha256": "fc15dd6a836a742928db0b8813f20aacfe74e526c16c3283a4b09d3cfc420ee4",
+        "status": "killed",
+        "failedChecks": [
+          "attackCooldown"
+        ]
+      },
+      {
+        "id": "damage-disabled",
+        "target": "damage",
+        "critical": true,
+        "sha256": "7456eeea75a121ed57cf2f0836a82fc0e9240c31fb89418661ce441dca191c58",
+        "status": "killed",
+        "failedChecks": [
+          "damage",
+          "damageCooldown",
+          "terminal"
+        ]
+      },
+      {
+        "id": "damage-cooldown-zero",
+        "target": "damageCooldown",
+        "critical": true,
+        "sha256": "b9e557934ea4cdb34bdeccdc2e1b5c7e1a686080a4dd31d93ec27ec1aa7487b7",
+        "status": "killed",
+        "failedChecks": [
+          "damageCooldown"
+        ]
+      },
+      {
+        "id": "terminal-unfreeze",
+        "target": "terminal",
+        "critical": true,
+        "sha256": "00d7a9567d109106676f695928f96369f37b18b3324ffbf2ca5db50429a7fd89",
+        "status": "killed",
+        "failedChecks": [
+          "terminal"
+        ]
+      },
+      {
+        "id": "restart-score-leak",
+        "target": "restart",
+        "critical": true,
+        "sha256": "fa3c064fea2953ad1743620ee2d13ecc032625bc7f14a422e3c3ba24938d28f7",
+        "status": "killed",
+        "failedChecks": [
+          "restart"
+        ]
+      },
+      {
+        "id": "event-cursor-stalled",
+        "target": "eventSequence",
+        "critical": true,
+        "sha256": "c60bf2d94f166060bf1c12f440e215c299586e0fb8d8e2abe4d6af219ecd2d93",
+        "status": "killed",
+        "failedChecks": [
+          "eventSequence"
+        ]
+      },
+      {
+        "id": "unknown-snapshot-version",
+        "target": "snapshotVersion",
+        "critical": true,
+        "sha256": "561bf2aba12420a7d1ec0989678f1fd48d9b7fdc647f82d638d5818dd8b2d1b8",
+        "status": "killed",
+        "failedChecks": [
+          "snapshotVersion"
+        ]
+      },
+      {
+        "id": "structured-input-bypass",
+        "target": "structuredAction",
+        "critical": true,
+        "sha256": "4de1d499dd3652d920f0acad0ed27da9fc19d77726b1771240c1404a14efdb2f",
+        "status": "killed",
+        "failedChecks": [
+          "structuredAction"
+        ]
+      },
+      {
+        "id": "snapshot-alias",
+        "target": "snapshotIsolation",
+        "critical": true,
+        "sha256": "28356896b78adfb99ee9f6a4946e757fd1942a8680a4ae44f1f02d6627d55463",
+        "status": "killed",
+        "failedChecks": [
+          "snapshotIsolation"
+        ]
+      }
+    ]
+  }
+}
