@@ -77,6 +77,7 @@ async function verify() {
       summary.checks = assess(result.traces);
     } catch {
       summary.behavior = 'failed';
+      summary.failure = result.traces.find(t=>typeof t==='string')??'assertion';
       process.exitCode = 1;
     }
   }

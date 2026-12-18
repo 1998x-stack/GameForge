@@ -78,7 +78,7 @@ async function main(){
           start.tick=1;
           start.nextId=2;
           start.enemies=[{id:1,kind:referenceChaser===true?'chaser':'charger',fsm:'chase',x,y,vx:0,vy:0,hp:1}];
-          core.restore(start);
+          try{core.restore(start);}catch{return 'initial-restore';}
           const frames=[];
           let hits=0,kills=0;
           for(let tick=1;tick<=ticks;tick++){
@@ -86,8 +86,8 @@ async function main(){
             const prior=core.snapshot();
             const state=core.step(action,1);
             const restored=new RogueliteCore(seed);
-            restored.restore(prior);
-            if(JSON.stringify(restored.step(action,1))!==JSON.stringify(state))throw Error('Replay divergence');
+            try{restored.restore(prior);}catch{return 'checkpoint-restore';}
+            if(JSON.stringify(restored.step(action,1))!==JSON.stringify(state))return 'replay-divergence';
             const enemy=state.enemies.find(e=>e.id===1);
             for(const event of state.events.filter(e=>e.entityId===1&&e.tick===state.tick)){
               if(event.kind==='damage')hits++;
