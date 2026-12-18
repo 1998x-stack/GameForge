@@ -10,7 +10,7 @@
     "forge:maintenance": "node --experimental-strip-types scripts/forge-maintenance.mjs",
     "lint": "next lint",
     "repo:verify": "node scripts/repository-sync-gate.mjs",
-    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-recovery-matrix.test.mjs scripts/repository-sync-gate.test.mjs scripts/model-operation-store.test.mjs scripts/scoped-candidate.test.mjs scripts/scoped-model-executor.test.mjs scripts/scoped-build.test.mjs scripts/mission-001.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
+    "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-recovery-matrix.test.mjs scripts/repository-sync-gate.test.mjs scripts/model-operation-store.test.mjs scripts/scoped-candidate.test.mjs scripts/scoped-model-executor.test.mjs scripts/scoped-build.test.mjs scripts/mission-001.test.mjs scripts/benchmark-pilot.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "RUN_REAL_PLAYWRIGHT=1 vitest run __tests__/quality-browser.test.ts __tests__/design-canvas-browser.test.ts && node --test scripts/forge-response.test.mjs"
   },
