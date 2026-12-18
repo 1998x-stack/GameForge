@@ -1,0 +1,4 @@
+ARG BASE
+FROM ${BASE}
+COPY sandbox/record.cjs /app/sandbox/
+ENTRYPOINT ["node","/app/sandbox/record.cjs"]
