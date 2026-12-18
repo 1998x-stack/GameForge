@@ -1,5 +1,6 @@
 /** Trusted local CLI. One explicit authorization per new, private pilot. */
 import fs from 'node:fs';
+import { frozenMission } from '../lib/game-environment/mission-001.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -14,8 +15,12 @@ import {
 } from '../lib/agent-loop/scoped-model-executor.mjs';
 
 const [mode, root, permission] = process.argv.slice(2);
-if (!['resume-input','movement-regression'].includes(mode) || !path.isAbsolute(root) || permission !== '--authorize-one-iagent-call')
-  throw Error('Expected resume-input <new absolute private directory> --authorize-one-iagent-call');
+if (
+  !['resume-input', 'movement-regression', 'mission-001'].includes(mode) ||
+  !path.isAbsolute(root) ||
+  permission !== '--authorize-one-iagent-call'
+)
+  throw Error('Expected task <new absolute private directory> --authorize-one-iagent-call');
 const provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8'))
   .providers.iagent;
 if (
@@ -26,20 +31,27 @@ if (
 )
   throw Error('Incompatible Pi configuration');
 const apiKey = process.env[provider.apiKey.slice(1)];
-const diagnostics=[];
-const transport = createPiPatchTransport({ baseUrl: provider.baseUrl, apiKey, diagnostic:event=>{
-  diagnostics.push({...event,at:Date.now()});
-  console.error(JSON.stringify(event));
-} });
+const diagnostics = [];
+const transport = createPiPatchTransport({
+  baseUrl: provider.baseUrl,
+  apiKey,
+  diagnostic: (event) => {
+    diagnostics.push({ ...event, at: Date.now() });
+    console.error(JSON.stringify(event));
+  },
+});
 const git = (ref) => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8', timeout: 3000 }).trim();
-const files = ['browser.mjs', 'core.mjs', 'index.html'].map((name) => ({
-  path: name,
-  text: fs.readFileSync(new URL('../workspace/reference-games/roguelite/' + name, import.meta.url), 'utf8'),
-}));
-if(mode==='movement-regression')files[0].text=files[0].text.replace('keys.add(event.code)','void event.code');
-const goal = mode==='movement-regression'?
-  'Real Docker browser verification passed startup but ArrowRight failed to move the player after focusing the canvas. Repair input handling in browser.mjs only. Preserve all other game and button behavior. Return the complete replacement file with the exact hashes as JSON, no code fences.':
-  'Fix keyboard movement immediately after clicking Resume or Restart, even while a button is focused. Keep Space and Enter activating focused buttons, and preserve keyboard attacks when focus returns to the game. Preserve all unrelated behavior. Edit only browser.mjs. Return complete replacement text and the exact supplied hashes, JSON only without code fences.';
+const mission = frozenMission();
+const files = mission.files;
+if (mode === 'movement-regression')
+  files[0].text = files[0].text.replace('keys.add(event.code)', 'void event.code');
+const goal =
+  mode === 'mission-001'
+    ? mission.goal +
+      ' Preserve every existing export and support deterministic GEP restoration in all phases. During windup stay still; during charge travel along the original direction for 30 ticks unless blocked. On first contact damage once; do not stop on player contact. Return to chase on expiry of recovery. Make the windup visually obvious in browser.mjs. Include unchanged precondition digests exactly.'
+    : mode === 'movement-regression'
+      ? 'Real Docker browser verification passed startup but ArrowRight failed to move the player after focusing the canvas. Repair input handling in browser.mjs only. Preserve all other game and button behavior. Return the complete replacement file with the exact hashes as JSON, no code fences.'
+      : 'Fix keyboard movement immediately after clicking Resume or Restart, even while a button is focused. Keep Space and Enter activating focused buttons, and preserve keyboard attacks when focus returns to the game. Preserve all unrelated behavior. Edit only browser.mjs. Return complete replacement text and the exact supplied hashes, JSON only without code fences.';
 fs.mkdirSync(root, { mode: 0o700 });
 const store = new ScopedCandidateStore(root),
   ledger = new ModelOperationStore(root);
@@ -50,6 +62,7 @@ const runId = randomUUID(),
   deadlineAt = startedAt + 600000;
 const metadata = {
   task: mode,
+  contractSha: mode === 'mission-001' ? mission.contractSha : undefined,
   runId,
   projectId,
   operationId,
@@ -66,7 +79,13 @@ const metadata = {
   cost: null,
 };
 try {
-  store.createRun({ runId, projectId, deadlineAt, files, writePaths: ['browser.mjs'] });
+  store.createRun({
+    runId,
+    projectId,
+    deadlineAt,
+    files,
+    writePaths: mode === 'mission-001' ? mission.writePaths : ['browser.mjs'],
+  });
   ledger.createRun({ runId, projectId, deadlineAt, maxCalls: 1, tokenBudget: metadata.maxTokens });
   const lease = store.claim(runId, projectId, randomUUID(), 30000);
   const request = prepareScopedPatchRequest(store, lease, {
@@ -108,9 +127,12 @@ try {
       usage: ledger.status(runId),
     };
     fs.writeFileSync(path.join(root, 'outcome.json'), JSON.stringify(summary), { flag: 'wx', mode: 0o600 });
-    if(result.state==='applied'){
-      const snapshot=store.read(lease);
-      fs.writeFileSync(path.join(root,'candidate.json'), JSON.stringify(snapshot),{flag:'wx',mode:0o600});
+    if (result.state === 'applied') {
+      const snapshot = store.read(lease);
+      fs.writeFileSync(path.join(root, 'candidate.json'), JSON.stringify(snapshot), {
+        flag: 'wx',
+        mode: 0o600,
+      });
     }
     console.log(JSON.stringify(summary));
     if (result.state !== 'applied') process.exitCode = 1;
