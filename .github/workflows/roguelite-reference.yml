@@ -7,6 +7,8 @@ on:
       - 'workspace/reference-games/roguelite/**'
       - 'lib/game-environment/**'
       - 'scripts/roguelite-*.mjs'
+      - 'scripts/arena-standalone.mjs'
+      - 'contracts/mission-001.json'
       - '.github/workflows/roguelite-reference.yml'
 permissions:
   contents: read
@@ -28,10 +30,12 @@ jobs:
       - run: node --test scripts/roguelite-browser.test.mjs
         env:
           GAMEFORGE_REFERENCE_SCREENSHOT: reference-v0.png
+      - run: node scripts/arena-standalone.mjs "$GITHUB_WORKSPACE/portable-v0"
       - uses: actions/upload-artifact@v4
         with:
           name: reference-v0-${{ github.sha }}
           path: |
+            portable-v0/
             reference-v0.png
             v0-mutation.json
           if-no-files-found: error
