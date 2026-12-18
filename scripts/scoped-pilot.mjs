@@ -1,5 +1,6 @@
 /** Trusted local CLI. One explicit authorization per new, private pilot. */
 import fs from 'node:fs';
+import { createScopedBuild } from '../lib/agent-loop/scoped-build.mjs';
 import { frozenMission } from '../lib/game-environment/mission-001.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,24 +17,29 @@ import {
 
 const [mode, root, permission] = process.argv.slice(2);
 const split = mode === 'mission-001' && permission === '--authorize-two-scoped-calls';
-const maxCalls = split ? 2 : 1;
+const staged = mode === 'mission-001' && permission === '--authorize-four-stages';
+const maxCalls = staged ? 4 : split ? 2 : 1;
 if (
   !['resume-input', 'movement-regression', 'mission-001'].includes(mode) ||
   !path.isAbsolute(root) ||
-  (!split && permission !== '--authorize-one-iagent-call')
+  (!split && !staged && permission !== '--authorize-one-iagent-call')
 )
   throw Error('Expected task <new absolute private directory> --authorize-one-iagent-call');
 // Pin the environment variable reference as well as the endpoint. Never
 // evaluate Pi command substitutions or echo configuration parse errors.
 let provider;
 try {
-  provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8')).providers.iagent;
+  provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8')).providers
+    .iagent;
   if (
-    provider.api !== 'openai-completions' || provider.authHeader!==true ||
+    provider.api !== 'openai-completions' ||
+    provider.authHeader !== true ||
     !provider.models.some((m) => m.id === PI_MODEL) ||
-    typeof provider.apiKey!=='string' ||
-    createHash('sha256').update(provider.apiKey).digest('hex') !== 'c0bbbc490bed9f0699c693b953bd6ba789ba5077f156e2f8256a82de721ec3ce'
-  ) throw Error();
+    typeof provider.apiKey !== 'string' ||
+    createHash('sha256').update(provider.apiKey).digest('hex') !==
+      'c0bbbc490bed9f0699c693b953bd6ba789ba5077f156e2f8256a82de721ec3ce'
+  )
+    throw Error();
 } catch {
   throw Error('Incompatible Pi configuration');
 }
@@ -66,7 +72,7 @@ const runId = randomUUID(),
   projectId = randomUUID(),
   operationId = randomUUID(),
   startedAt = Date.now(),
-  deadlineAt = startedAt + (split ? 900000 : 600000);
+  deadlineAt = startedAt + (staged ? 1500000 : split ? 900000 : 600000);
 const metadata = {
   task: mode,
   contractSha: mode === 'mission-001' ? mission.contractSha : undefined,
@@ -95,20 +101,58 @@ try {
   });
   ledger.createRun({ runId, projectId, deadlineAt, maxCalls, tokenBudget: metadata.maxTokens * maxCalls });
   const lease = store.claim(runId, projectId, randomUUID(), 30000);
-  const turnRequest = (lineTarget) =>
+  const stages = staged
+    ? [
+        [
+          'core.mjs',
+          'Only design the charger representation and add a single self-contained chase / windup update function. It must lock direction and leave a clear interface for a later charge update. Do not modify the main tick, spawning, restore or rendering yet.',
+        ],
+        [
+          'core.mjs',
+          'Only add the charge and recovery update logic compatible with the previous step. Keep moving for 30 ticks unless blocked, stop at the last legal pixel. Single damage even if overlapping across ticks. Return to chase on recovery expiry. Do not edit spawning or restore yet.',
+        ],
+        [
+          'core.mjs',
+          'Complete simulation integration only. Wire the prior functions into tick, include chargers in seeded spawns, extend snapshot validation for fresh and active states, retain chaser behavior and all GEP exports.',
+        ],
+        [
+          'browser.mjs',
+          'Only draw the new enemy and a distinct visible warning during windup matching the supplied core. Preserve controls and other gameplay.',
+        ],
+      ]
+    : split
+      ? [
+          [
+            'core.mjs',
+            'Implement simulation and snapshots only. Preserve existing exports. Visible stationary warning then movement until blocked or 30 ticks. Deal contact damage without stopping on player contact. On expiry of recovery return to chase. Rendering is a separate turn.',
+          ],
+          [
+            'browser.mjs',
+            'Implement rendering only for the Charger in the supplied core. Clearly distinguish enemies and show visible warning throughout windup. Preserve controls.',
+          ],
+        ]
+      : [[undefined, goal]];
+  const turnRequest = ([lineTarget, instruction]) =>
     prepareScopedPatchRequest(store, lease, {
       ...(lineTarget ? { lineTarget } : {}),
       goal: lineTarget
         ? mission.goal.split('Return JSON only.')[0] +
-          (lineTarget === 'core.mjs'
-            ? 'Implement simulation and snapshots only. Preserve existing exports. Visible stationary warning then movement until blocked or 30 ticks. Deal contact damage without stopping on player contact. On expiry of recovery return to chase. Rendering is a separate turn. Use concise original line range replacements.'
-            : 'Implement rendering only for the Charger in the supplied core. Clearly distinguish enemies and show visible warning throughout windup. Preserve controls. Use concise original line range replacements.')
-        : goal,
+          instruction +
+          ' Use concise line replacements. Tool calls are unavailable. Return only the requested JSON.'
+        : instruction,
       model: PI_MODEL,
       maxTokens: metadata.maxTokens,
       maxOutputTokens: metadata.maxOutputTokens,
     });
-  const request = turnRequest(split ? 'core.mjs' : undefined);
+  const build = () =>
+    createScopedBuild(store.read(lease), {
+      runId,
+      projectId,
+      releaseSha: metadata.commit,
+      image: process.env.AI_GAME_SANDBOX_IMAGE,
+    });
+  if (staged) build();
+  const request = turnRequest(stages[0]);
   fs.writeFileSync(path.join(root, 'run.json'), JSON.stringify({ ...metadata, sourceSha: request.baseSha }), {
     flag: 'wx',
     mode: 0o600,
@@ -135,19 +179,29 @@ try {
         signal: stop.signal,
       });
     const steps = [];
-    let result = await dispatch(operationId, request);
-    steps.push({ operationId, result });
-    if (split && result.state === 'applied' && !stop.signal.aborted) {
-      const second = randomUUID();
-      const rendering = turnRequest('browser.mjs');
+    let result;
+    for (const [index, stage] of stages.entries()) {
+      const id = index === 0 ? operationId : randomUUID();
+      const current = index === 0 ? request : turnRequest(stage);
       fs.writeFileSync(
-        path.join(root, 'render-operation.json'),
-        JSON.stringify({ operationId: second, baseSha: rendering.baseSha }),
+        path.join(root, 'turn-' + index + '.json'),
+        JSON.stringify({ operationId: id, baseSha: current.baseSha }),
         { flag: 'wx', mode: 0o600 },
       );
-      result = await dispatch(second, rendering);
-      steps.push({ operationId: second, result });
+      result = await dispatch(id, current);
+      const entry = { operationId: id, result };
+      steps.push(entry);
+      if (result.state !== 'applied' || stop.signal.aborted) break;
+      if (staged) {
+        try {
+          entry.buildSha = build().buildSha;
+        } catch {
+          result = { state: 'needs-human', reason: 'static-build-failed' };
+          break;
+        }
+      }
     }
+    if (stop.signal.aborted) result = { state: 'needs-human', reason: 'lease-lost' };
     const summary = {
       steps,
       ...metadata,

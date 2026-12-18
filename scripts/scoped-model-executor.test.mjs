@@ -193,3 +193,16 @@ test('invalid Pi configuration fails before dispatch without leaking config or o
     assert.equal(fs.existsSync(target),false);
   }
 });
+
+test('incomplete streams record only bounded diagnostics even for provider-controlled errors',async()=>{
+  const {collectPiPatch}=await import('../lib/agent-loop/scoped-model-executor.mjs');
+  for(const reason of ['length','tool_calls',secret]){
+    const events=[];
+    await assert.rejects(collectPiPatch([{choices:[{index:0,delta:{reasoning_content:secret},finish_reason:reason}]},
+      {choices:[],usage:{total_tokens:200}}],event=>events.push(event)));
+    const last=events.at(-1);
+    assert.equal(last.tokens,200);
+    assert.equal(last.finish,reason===secret?'other':reason);
+    assert.ok(!JSON.stringify(events).includes(secret));
+  }
+});
