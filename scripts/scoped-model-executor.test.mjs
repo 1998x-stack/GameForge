@@ -206,3 +206,12 @@ test('incomplete streams record only bounded diagnostics even for provider-contr
     assert.ok(!JSON.stringify(events).includes(secret));
   }
 });
+
+test('request replay hash includes the frozen goal and provider body',async t=>{
+  const {scopedRequestSha}=await import('../lib/agent-loop/scoped-model-executor.mjs');
+  const f=fixture(t);
+  const pi={...f.request,model:'iagent/standard'};
+  assert.notEqual(scopedRequestSha(pi),scopedRequestSha({...pi,goal:'Unrelated goal mutation'}));
+  assert.notEqual(scopedRequestSha(pi),scopedRequestSha(pi,true));
+  assert.throws(()=>scopedRequestSha(f.request,true),/legacy/i);
+});
