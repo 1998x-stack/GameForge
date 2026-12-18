@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { frozenMission } from '../lib/game-environment/mission-001.mjs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { ScopedCandidateStore } from '../lib/agent-loop/scoped-candidate.mjs';
 import { ModelOperationStore } from '../lib/agent-loop/model-operation-store.mjs';
@@ -23,15 +23,20 @@ if (
   (!split && permission !== '--authorize-one-iagent-call')
 )
   throw Error('Expected task <new absolute private directory> --authorize-one-iagent-call');
-const provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8'))
-  .providers.iagent;
-if (
-  provider.api !== 'openai-completions' ||
-  !provider.authHeader ||
-  !provider.models.some((m) => m.id === PI_MODEL) ||
-  !/^\$[A-Z_][A-Z0-9_]*$/.test(provider.apiKey)
-)
+// Pin the environment variable reference as well as the endpoint. Never
+// evaluate Pi command substitutions or echo configuration parse errors.
+let provider;
+try {
+  provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8')).providers.iagent;
+  if (
+    provider.api !== 'openai-completions' || provider.authHeader!==true ||
+    !provider.models.some((m) => m.id === PI_MODEL) ||
+    typeof provider.apiKey!=='string' ||
+    createHash('sha256').update(provider.apiKey).digest('hex') !== 'c0bbbc490bed9f0699c693b953bd6ba789ba5077f156e2f8256a82de721ec3ce'
+  ) throw Error();
+} catch {
   throw Error('Incompatible Pi configuration');
+}
 const apiKey = process.env[provider.apiKey.slice(1)];
 const diagnostics = [];
 const transport = createPiPatchTransport({

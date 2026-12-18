@@ -175,3 +175,21 @@ test('line proposals reject overlapping, out-of-range and additional file fields
     assert.equal(f.store.read(f.lease).revision,0);
   }
 });
+
+test('invalid Pi configuration fails before dispatch without leaking config or opening a run',async t=>{
+  const {spawnSync}=await import('node:child_process');
+  const home=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-pi-config-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const config=path.join(home,'.pi/agent');
+  fs.mkdirSync(config,{recursive:true});
+  for(const data of ['broken '+secret,JSON.stringify({providers:{iagent:{api:'openai-completions',authHeader:true,apiKey:'$UNRELATED_KEY',models:[{id:'iagent/standard'}]}}})]){
+    fs.writeFileSync(path.join(config,'models.json'),data);
+    const target=path.join(home,'new');
+    const run=spawnSync(process.execPath,['scripts/scoped-pilot.mjs','movement-regression',target,'--authorize-one-iagent-call'],
+      {timeout:5000,env:{HOME:home,UNRELATED_KEY:secret},encoding:'utf8'});
+    assert.equal(run.status,1);
+    assert.match(run.stderr,/Incompatible Pi configuration/);
+    assert.ok(!run.stderr.includes(secret));
+    assert.equal(fs.existsSync(target),false);
+  }
+});
