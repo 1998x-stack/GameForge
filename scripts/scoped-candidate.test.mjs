@@ -157,3 +157,21 @@ test('30 real process interruptions reconcile candidate and ledger exactly once'
   assert.deepEqual(Object.values(counts),[10,10,10]);
   console.log(JSON.stringify({event:'scoped-candidate-process-faults',trials:30,windows:counts,duplicateRevisions:0,providerResends:0,paidCalls:0}));
 });
+
+test('verification attempts are fenced, bounded, and cannot accept agent-supplied reports',async t=>{
+  const f=fixture(t);
+  const {store,lease,tools}=f;
+  for(const name of ['recordEvidence','verify','approve','inspectEvidence']){
+    assert.throws(()=>tools(name,{}),/denied/i);
+  }
+  await assert.rejects(store.verify(lease,{report:{status:'passed'}}),/fields/i);
+  await assert.rejects(store.verify({...lease,epoch:lease.epoch+1}),/stale/i);
+  await assert.rejects(store.verify(lease,{signal:AbortSignal.abort()}),/cancelled/i);
+  assert.deepEqual(store.verifications(lease.runId,lease.projectId),[]);
+  assert.throws(()=>store.verifications(lease.runId,randomUUID()),/project/i);
+  for(let i=0;i<5;i++)await assert.rejects(store.verify(lease),/dispatch root|build identity/i);
+  const history=store.verifications(lease.runId,lease.projectId);
+  assert.equal(history.length,5);
+  assert.ok(history.every(item=>item.endedAt>=item.startedAt&&item.evidenceSha===null));
+  await assert.rejects(store.verify(lease),/budget/i);
+});
