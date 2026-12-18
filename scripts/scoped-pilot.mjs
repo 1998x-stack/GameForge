@@ -16,8 +16,9 @@ import {
   PI_MODEL,
 } from '../lib/agent-loop/scoped-model-executor.mjs';
 
-const [mode, root, permission, parent, traceSha] = process.argv.slice(2);
-const repair = mode === 'mission-001' && permission === '--authorize-one-repair';
+const [mode, root, permission, parent, traceSha, id, sha] = process.argv.slice(2);
+const measurement = permission === '--authorize-one-replay-repair' ? { id, sha } : undefined;
+const repair = mode === 'mission-001' && (permission === '--authorize-one-repair' || !!measurement);
 const split = mode === 'mission-001' && permission === '--authorize-two-scoped-calls';
 const staged = mode === 'mission-001' && permission === '--authorize-four-stages';
 const maxCalls = staged ? 4 : split ? 2 : 1;
@@ -57,7 +58,7 @@ const transport = createPiPatchTransport({
 });
 const git = (ref) => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8', timeout: 3000 }).trim();
 const mission = frozenMission();
-const previous = repair ? repairInput(parent, traceSha, mission.contractSha) : null;
+const previous = repair ? repairInput(parent, traceSha, mission.contractSha, measurement) : null;
 const files = previous?.files ?? mission.files;
 if (mode === 'movement-regression')
   files[0].text = files[0].text.replace('keys.add(event.code)', 'void event.code');
