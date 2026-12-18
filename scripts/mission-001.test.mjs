@@ -33,3 +33,27 @@ test('private oracle rejects missing, forged and idle traces', () => {
   idle[0][0] = [80, 60, 1, 100, 0, '0'];
   assert.throws(() => assess(idle));
 });
+
+test('portable review binds exact input and keeps candidate modules inside an opaque iframe', async () => {
+  const { portablePilot } = await import('../lib/agent-loop/portable-pilot.mjs');
+  const { files } = frozenMission();
+  const pack = () =>
+    createScopedBuild(
+      { files, revision: 1, sha: createHash('sha256').update(JSON.stringify(files)).digest('hex') },
+      {
+        runId: randomUUID(),
+        projectId: randomUUID(),
+        releaseSha: 'a'.repeat(40),
+        image: 'sha256:' + 'b'.repeat(64),
+      },
+    );
+  files[1].text += '\n// </script></iframe><script>hostile()</script>';
+  const build = pack(),
+    html = portablePilot(build, build.sourceSha);
+  assert.match(html, /sandbox="allow-scripts"/);
+  assert.ok(!html.includes('hostile()') && !html.includes('allow-same-origin'));
+  assert.throws(() => portablePilot(build, 'a'.repeat(64)), /source/);
+  files[2].text += '<!-- tamper -->';
+  const changed = pack();
+  assert.throws(() => portablePilot(changed, changed.sourceSha), /source/);
+});

@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createScopedBuild } from '../lib/agent-loop/scoped-build.mjs';
 import protocol from '../sandbox/scoped-protocol.cjs';
-import { SEEDS, POLICIES, actionsFor } from './roguelite-fixtures.mjs';
+import { portablePilot } from '../lib/agent-loop/portable-pilot.mjs';
+import { pilotMatrix } from '../lib/game-environment/pilot-measurement.mjs';
 
 async function measure() {
   const { defaultSandboxAdapter, sandboxDockerArgs } = await import('../lib/sandbox/runner.ts');
-  const [dir, sha] = process.argv.slice(2);
+  const [dir, sha, option] = process.argv.slice(2);
   assert.ok(
     process.env.AI_GAME_DURABLE_ROOT &&
       path.isAbsolute(dir) &&
@@ -33,11 +34,9 @@ async function measure() {
     image: process.env.AI_GAME_SANDBOX_IMAGE,
     releaseSha: process.env.AI_GAME_RELEASE_SHA,
   });
-  const target = path.join(dir, 'measurement-' + randomUUID());
+  const target = path.join(dir, (option === '--portable' ? 'portable-' : 'measurement-') + randomUUID());
   fs.mkdirSync(target, { mode: 0o700 });
-  const matrix = SEEDS.flatMap((seed) =>
-    POLICIES.map((policy) => ({ seed, policy, actions: actionsFor(seed, policy) })),
-  );
+  const matrix = pilotMatrix();
   assert.equal(matrix.length, 100);
   const summary = {
     startedAt: Date.now(),
@@ -57,6 +56,8 @@ async function measure() {
       const stage = root + '/input';
       fs.mkdirSync(stage, { mode: 0o755 });
       fs.chmodSync(stage, 0o755);
+      const html = mode === 'portable' ? portablePilot(build, sha) : null;
+      if (html) fs.writeFileSync(stage + '/arena.html', html, { mode: 0o644, flag: 'wx' });
       const payload = JSON.stringify({ mode, matrix, build });
       assert.ok(Buffer.byteLength(payload) <= 2200000);
       fs.writeFileSync(stage + '/job.json', payload, { mode: 0o644, flag: 'wx' });
@@ -65,7 +66,16 @@ async function measure() {
         await defaultSandboxAdapter.run(sandboxDockerArgs(build.image, name, stage), name),
       );
       assert.equal(data.sha, build.buildSha);
-      if (mode === 'visual') {
+      if (mode === 'portable') {
+        const png = Buffer.from(data.png, 'base64');
+        assert.ok(png.length <= 120000 && png.subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
+        assert.equal(protocol.bytesHash(html), data.fileSha);
+        assert.equal(protocol.bytesHash(png), data.pngSha);
+        record.fileSha = data.fileSha;
+        record.pngSha = data.pngSha;
+        write('Charger.html', html);
+        write('Charger.png', png);
+      } else if (mode === 'visual') {
         assert.equal(data.frames.length, 7);
         assert.equal(data.errors, 0);
         const frames = [];
@@ -93,13 +103,13 @@ async function measure() {
           const failures = [];
           data.replay.forEach((status, i) => {
             const { seed, policy } = matrix[i];
-            if(Array.isArray(status)){
-              assert.ok(status.length===5&&status.every(Number.isSafeInteger));
-              const [tick,hp,cause,expired,windupUntil]=status;
-              failures.push({seed,policy,status:'restore',tick,hp,cause,expired,windupUntil});
-            }else{
-              assert.ok(['ok','digest','divergence'].includes(status));
-              if(status!=='ok')failures.push({seed,policy,status});
+            if (Array.isArray(status)) {
+              assert.ok(status.length === 5 && status.every(Number.isSafeInteger));
+              const [tick, hp, cause, expired, windupUntil] = status;
+              failures.push({ seed, policy, status: 'restore', tick, hp, cause, expired, windupUntil });
+            } else {
+              assert.ok(['ok', 'digest', 'divergence'].includes(status));
+              if (status !== 'ok') failures.push({ seed, policy, status });
             }
           });
           record.replayFailures = failures.length;
@@ -116,6 +126,15 @@ async function measure() {
       record.endedAt = Date.now();
       fs.rmSync(root, { recursive: true, force: true });
     }
+  }
+  if (option === '--portable') {
+    await run('portable');
+    summary.status = summary.runs[0].status;
+    summary.endedAt = Date.now();
+    write('summary.json', JSON.stringify(summary));
+    console.log(JSON.stringify(summary));
+    if (summary.status !== 'PASS') process.exitCode = 1;
+    return;
   }
   await run('visual');
   const node = await run('headless'),

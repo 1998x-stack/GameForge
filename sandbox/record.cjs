@@ -31,15 +31,83 @@ const { ORIGIN, ENTRY, validateBuild, bytesHash } = require('./scoped-protocol.c
           env.restore(env.snapshot());
           replay.push('divergence');
         } catch (error) {
-          const s=env.snapshot();
-          const expired=s.enemies.filter(e=>e.fsm==='windup'&&e.windupUntil<s.tick);
-          const causes=['Invalid charger windup','Invalid enemy','Invalid terminal state','Invalid fresh charger','Invalid charger','Invalid timers or score','Invalid player','Invalid event cursor'];
-          replay.push([s.tick,s.player.hp,causes.indexOf(error.message),expired.length,expired[0]?.windupUntil??-1]);
+          const s = env.snapshot();
+          const expired = s.enemies.filter((e) => e.fsm === 'windup' && e.windupUntil < s.tick);
+          const causes = [
+            'Invalid charger windup',
+            'Invalid enemy',
+            'Invalid terminal state',
+            'Invalid fresh charger',
+            'Invalid charger',
+            'Invalid timers or score',
+            'Invalid player',
+            'Invalid event cursor',
+          ];
+          replay.push([
+            s.tick,
+            s.player.hp,
+            causes.indexOf(error.message),
+            expired.length,
+            expired[0]?.windupUntil ?? -1,
+          ]);
         }
       }
       digests.push(trace.checkpoints.map((c) => c.digest));
     }
     process.stdout.write(JSON.stringify({ sha: build.buildSha, digests, replay }) + '\n');
+    return;
+  }
+  if (mode === 'portable') {
+    const browser = await chromium.launch({ headless: true, timeout: 8000 });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1000, height: 840 }, acceptDownloads: false });
+      page.setDefaultTimeout(8000);
+      const errors = [];
+      page.on('pageerror', () => errors.push('script'));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push('console');
+      });
+      const url = 'file:///input/arena.html';
+      await page.context().route('**/*', (route) => {
+        if (route.request().url() === url) return route.continue();
+        errors.push('unexpected-resource');
+        return route.abort();
+      });
+      await page.goto(url);
+      const frame = page.frames().find((f) => f.parentFrame() === page.mainFrame());
+      if (!frame || (await frame.evaluate(() => self.origin)) !== 'null') throw Error();
+      const canvas = frame.locator('#gameCanvas');
+      await frame.waitForFunction(() => Number(document.querySelector('canvas').dataset.tick) >= 285);
+      const png = await page.screenshot();
+      await canvas.click();
+      await page.keyboard.down('ArrowRight');
+      try {
+        await frame.waitForFunction(() => Number(document.querySelector('canvas').dataset.x) >= 190);
+      } finally {
+        await page.keyboard.up('ArrowRight');
+      }
+      await frame.locator('#pause').click();
+      const tick = await canvas.getAttribute('data-tick');
+      await page.waitForTimeout(150);
+      if ((await canvas.getAttribute('data-tick')) !== tick) throw Error();
+      await frame.locator('#restart').click();
+      if (
+        (await canvas.getAttribute('data-tick')) !== '0' ||
+        (await canvas.getAttribute('data-x')) !== '160' ||
+        errors.length
+      )
+        throw Error();
+      process.stdout.write(
+        JSON.stringify({
+          sha: build.buildSha,
+          fileSha: bytesHash(fs.readFileSync('/input/arena.html')),
+          png: png.toString('base64'),
+          pngSha: bytesHash(png),
+        }) + '\n',
+      );
+    } finally {
+      await browser.close();
+    }
     return;
   }
   if (!parity && mode !== 'visual') throw Error();
