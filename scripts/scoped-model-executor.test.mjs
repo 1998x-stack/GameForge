@@ -148,3 +148,30 @@ test('Pi stream requires one terminal stop and measured usage, drops reasoning a
     [{choices:[{delta:{content:'x'.repeat(250001)}}]},stop,usage]])
     await assert.rejects(collectPiPatch(bad));
 });
+
+test('line edits bind to one authorized file and replay without expanding scope',async t=>{
+  const f=fixture(t);
+  const options={goal:'Replace fixture health',model:'iagent/standard',maxTokens:6000,maxOutputTokens:2500,lineTarget:'core.mjs'};
+  const request=prepareScopedPatchRequest(f.store,f.lease,options);
+  assert.throws(()=>prepareScopedPatchRequest(f.store,f.lease,{...options,lineTarget:'browser.mjs'}),/target/i);
+  const result=await executeScopedPatch({...f.options,request,authorized:true,transport:async()=>({
+    output:JSON.stringify({replacements:[{from:1,to:1,text:'export const hp=87;'}]}),tokens:123
+  })});
+  assert.equal(result.state,'applied');
+  assert.equal(f.store.read(f.lease).files[0].text,'export const hp=87;\n');
+  assert.deepEqual(await executeScopedPatch({...f.options,request:undefined}),result);
+});
+
+test('line proposals reject overlapping, out-of-range and additional file fields without modifying a version',async t=>{
+  for(const replacements of [
+    [{from:1,to:1,text:'a'},{from:1,to:1,text:'b'}],
+    [{from:0,to:1,text:'a'}],[{from:1,to:3,text:'a'}],
+    [{from:1,to:1,path:'browser.mjs',text:'a'}],[],
+  ]){
+    const f=fixture(t);
+    const request=prepareScopedPatchRequest(f.store,f.lease,{goal:'Replace only this file',model:'iagent/standard',maxTokens:6000,maxOutputTokens:2500,lineTarget:'core.mjs'});
+    const res=await executeScopedPatch({...f.options,request,authorized:true,transport:async()=>({output:JSON.stringify({replacements}),tokens:100})});
+    assert.equal(res.reason,'recorded-proposal-rejected');
+    assert.equal(f.store.read(f.lease).revision,0);
+  }
+});

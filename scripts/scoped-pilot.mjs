@@ -15,10 +15,12 @@ import {
 } from '../lib/agent-loop/scoped-model-executor.mjs';
 
 const [mode, root, permission] = process.argv.slice(2);
+const split = mode === 'mission-001' && permission === '--authorize-two-scoped-calls';
+const maxCalls = split ? 2 : 1;
 if (
   !['resume-input', 'movement-regression', 'mission-001'].includes(mode) ||
   !path.isAbsolute(root) ||
-  permission !== '--authorize-one-iagent-call'
+  (!split && permission !== '--authorize-one-iagent-call')
 )
   throw Error('Expected task <new absolute private directory> --authorize-one-iagent-call');
 const provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8'))
@@ -59,7 +61,7 @@ const runId = randomUUID(),
   projectId = randomUUID(),
   operationId = randomUUID(),
   startedAt = Date.now(),
-  deadlineAt = startedAt + 600000;
+  deadlineAt = startedAt + (split ? 900000 : 600000);
 const metadata = {
   task: mode,
   contractSha: mode === 'mission-001' ? mission.contractSha : undefined,
@@ -73,7 +75,7 @@ const metadata = {
   node: process.version,
   provider: 'iagent',
   model: PI_MODEL,
-  maxCalls: 1,
+  maxCalls,
   maxTokens: 60000,
   maxOutputTokens: 32000,
   cost: null,
@@ -86,14 +88,22 @@ try {
     files,
     writePaths: mode === 'mission-001' ? mission.writePaths : ['browser.mjs'],
   });
-  ledger.createRun({ runId, projectId, deadlineAt, maxCalls: 1, tokenBudget: metadata.maxTokens });
+  ledger.createRun({ runId, projectId, deadlineAt, maxCalls, tokenBudget: metadata.maxTokens * maxCalls });
   const lease = store.claim(runId, projectId, randomUUID(), 30000);
-  const request = prepareScopedPatchRequest(store, lease, {
-    goal,
-    model: PI_MODEL,
-    maxTokens: metadata.maxTokens,
-    maxOutputTokens: metadata.maxOutputTokens,
-  });
+  const turnRequest = (lineTarget) =>
+    prepareScopedPatchRequest(store, lease, {
+      ...(lineTarget ? { lineTarget } : {}),
+      goal: lineTarget
+        ? mission.goal.split('Return JSON only.')[0] +
+          (lineTarget === 'core.mjs'
+            ? 'Implement simulation and snapshots only. Preserve existing exports. Visible stationary warning then movement until blocked or 30 ticks. Deal contact damage without stopping on player contact. On expiry of recovery return to chase. Rendering is a separate turn. Use concise original line range replacements.'
+            : 'Implement rendering only for the Charger in the supplied core. Clearly distinguish enemies and show visible warning throughout windup. Preserve controls. Use concise original line range replacements.')
+        : goal,
+      model: PI_MODEL,
+      maxTokens: metadata.maxTokens,
+      maxOutputTokens: metadata.maxOutputTokens,
+    });
+  const request = turnRequest(split ? 'core.mjs' : undefined);
   fs.writeFileSync(path.join(root, 'run.json'), JSON.stringify({ ...metadata, sourceSha: request.baseSha }), {
     flag: 'wx',
     mode: 0o600,
@@ -107,18 +117,34 @@ try {
     }
   }, 5000);
   try {
-    const result = await executeScopedPatch({
-      store,
-      lease,
-      ledger,
-      operationId,
-      request,
-      transport,
-      authorized: true,
-      secrets: [apiKey],
-      signal: stop.signal,
-    });
+    const dispatch = (operationId, request) =>
+      executeScopedPatch({
+        store,
+        lease,
+        ledger,
+        operationId,
+        request,
+        transport,
+        authorized: true,
+        secrets: [apiKey],
+        signal: stop.signal,
+      });
+    const steps = [];
+    let result = await dispatch(operationId, request);
+    steps.push({ operationId, result });
+    if (split && result.state === 'applied' && !stop.signal.aborted) {
+      const second = randomUUID();
+      const rendering = turnRequest('browser.mjs');
+      fs.writeFileSync(
+        path.join(root, 'render-operation.json'),
+        JSON.stringify({ operationId: second, baseSha: rendering.baseSha }),
+        { flag: 'wx', mode: 0o600 },
+      );
+      result = await dispatch(second, rendering);
+      steps.push({ operationId: second, result });
+    }
     const summary = {
+      steps,
       ...metadata,
       sourceSha: request.baseSha,
       endedAt: Date.now(),
