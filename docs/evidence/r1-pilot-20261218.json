@@ -135,6 +135,52 @@
       "chargedOrReservedTokens": 60000,
       "actualTokens": null,
       "verification": []
+    },
+    {
+      "task": "mission-001",
+      "contractSha": "33fa31f49b98b9e6cb25168e6a9bac203e467b3dc80f8912adfe04610e45f09d",
+      "runId": "61282fb8-8226-469c-9e47-01a70988b58c",
+      "operationId": "155579f1-78ba-4dac-bc9c-d79019ef6980",
+      "startedAt": 1797562736105,
+      "endedAt": 1797562892436,
+      "commit": "72a6f757516b96f41d98ff45bd4dd9a985db8aa6",
+      "tree": "1ce33d1fedbd80dfb832cd4128dd7f9d6947ad72",
+      "node": "v22.24.0",
+      "provider": "iagent",
+      "model": "iagent/standard",
+      "maxCalls": 2,
+      "maxTokens": 60000,
+      "maxOutputTokens": 32000,
+      "cost": null,
+      "sourceSha": "e68bc72fa801b765c4f36cd03fe03c48362689f3973a77ca964fe02cec3986ed",
+      "result": {
+        "state": "needs-human",
+        "reason": "unknown-provider-outcome"
+      },
+      "steps": [
+        {
+          "operationId": "155579f1-78ba-4dac-bc9c-d79019ef6980",
+          "result": {
+            "state": "needs-human",
+            "reason": "unknown-provider-outcome"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "stage": "first-chunk",
+          "at": 1797562739109
+        },
+        {
+          "stage": "failed",
+          "httpStatus": null,
+          "at": 1797562892436
+        }
+      ],
+      "calls": 1,
+      "chargedOrReservedTokens": 60000,
+      "actualTokens": null,
+      "verification": []
     }
   ],
   "concurrency": {

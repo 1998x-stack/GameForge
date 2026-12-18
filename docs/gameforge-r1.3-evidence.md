@@ -93,3 +93,23 @@ node scripts/replay-pilot.mjs "$ORIGINAL_PILOT"
 Replay rechecks stored revision bytes, receipt links, screenshot digests and available traces without dispatching anything. It requires a trusted private store. It does not attest a compromised database. The separate verifier's phase checks use axis-aligned probes, and its screenshots cover startup and movement. Human review of visibility, fairness and feel remains required. No automatic approval.
 
 `node scripts/benchmark-pilot.mjs` emits the offline 18-trial design. With a complete results JSON array as argument it checks trial identities and computes Wilson intervals, paired exact tests with Bonferroni adjustment, and successful latency quantiles. This is an accounting tool, not a six-arm execution engine. No formal sample size or improvement claim follows from the engineering trials.
+
+### Follow-up controls and limits
+
+The two-stage trial at `72a6f75` stopped during its first stream after 156.331 s. No candidate, no rendering dispatch, no automatic retry. The first operation retains its reservation. [Verify](https://github.com/1998x-stack/GameForge/actions/runs/50213967628) and [recovery](https://github.com/1998x-stack/GameForge/actions/runs/50213967630) passed at `9abe178`.
+
+The separately authorized four-stage protocol uses the following command on a clean checkout with the pinned Docker image variable set. This spends real model budget. Do not invoke it to replay a prior operation. The task directory must be new and outside the repository.
+
+```sh
+node scripts/scoped-pilot.mjs mission-001 "$ROOT-staged" --authorize-four-stages
+```
+
+The four requests target chase and warning, charge and recovery, integration and snapshot validation, then drawing. Each is bound to a single file, original numbered line ranges, the preceding revision, and a separate dispatch permit. Each successful edit must package before the next dispatch. The first unknown outcome ends the series. The hard limits are 4 calls, 60,000 reserved tokens per call, 32,000 output tokens per request, 300 seconds per SDK call, 1,500 seconds per run. These are local admission limits. They cannot guarantee a provider's bill. A synthetic SDK stream test of the CLI used four successful fixture responses, then separately interrupted the second call and introduced a syntax error on the first. The latter two cases stopped at two and one calls respectively. The synthetic test did not generate Charger.
+
+Replay hardening on private test copies rejected changed request goal, candidate text, command receipt and screenshot bytes. Fixed error messages prevent assertion diffs from reproducing private source. A 12-tick chaser control now checks browser observation and snapshot restoration against predetermined coordinates inside the actual Docker job. This control is independent of Charger.
+
+For a standalone playable V0, run `node scripts/arena-standalone.mjs "$ROOT-portable"` after npm ci and Playwright Chromium installation. The exporter checks frozen digests and accepts no candidate source. It bundles the reference modules into one HTML file, opens it in Chromium, checks keyboard movement and restart, and rejects unexpected network resources. The local artifact SHA-256 was `d1c9e02a6be89749b8fa68b332e551b2a862cfbc88cb00d9bda4585ec7da3761`.
+
+The four-stage native development run on `061c4ff` returned four scoped proposals and committed four candidate revisions. The ledger recorded 11,595, 13,850, 20,998 and 8,539 tokens, totaling 54,982. Source SHA-256 `ddfbe06d5b18f91dc3425ac477d49052ef41d6e6456d3f44bbd96360880a9b64` passed all five browser smoke observations. The first behavioral probe aborted during restoration, leaving no acceptance evidence. A subsequent diagnostic worker preserved a fixed failure code for each rejected restore. With the same contract and oracle it reported `initial-restore`, so the candidate failed. The model introduced additional required fields for a fresh Charger. V0 actor fields alone did not restore. No target code was edited by the operator.
+
+Repairs use a separate authorization and an exclusive parent reservation. Replay must validate the stored candidate, failed behavioral evidence, and the independently supplied trace digest. Only core.mjs can change. The original result remains immutable. The CLI accepts at most one new operation per failed parent and three repair generations. Approval and release remain outside these commands.
