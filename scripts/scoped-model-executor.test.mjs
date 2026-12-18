@@ -125,3 +125,14 @@ test('a fresh worker never redispatches an unknown operation from its saved requ
   assert.equal((await executeScopedPatch(options)).reason,'unknown-provider-outcome');
   assert.equal(sends,1);
 });
+
+test('only the configured Pi model gets the pilot budget and cannot use DeepSeek transport',async t=>{
+  const f=fixture(t);
+  const options={goal:'Repair keyboard movement',model:'iagent/standard',maxTokens:60000,maxOutputTokens:32000};
+  const request=prepareScopedPatchRequest(f.store,f.lease,options);
+  for(const override of [{model:'other/standard'},{model:'deepseek-chat'},{maxTokens:60001},{maxOutputTokens:32001}])
+    assert.throws(()=>prepareScopedPatchRequest(f.store,f.lease,{...options,...override}),/bound/i);
+  let sends=0;
+  await assert.rejects(createDeepSeekPatchTransport({apiKey:secret,fetch:async()=>{sends++;}})(request),/provider mismatch/i);
+  assert.equal(sends,0);
+});

@@ -1,0 +1,112 @@
+/** Trusted local CLI. One explicit authorization per new, private pilot. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { ScopedCandidateStore } from '../lib/agent-loop/scoped-candidate.mjs';
+import { ModelOperationStore } from '../lib/agent-loop/model-operation-store.mjs';
+import {
+  createPiPatchTransport,
+  executeScopedPatch,
+  prepareScopedPatchRequest,
+  PI_MODEL,
+} from '../lib/agent-loop/scoped-model-executor.mjs';
+
+const [mode, root, permission] = process.argv.slice(2);
+if (mode !== 'resume-input' || !path.isAbsolute(root) || permission !== '--authorize-one-iagent-call')
+  throw Error('Expected resume-input <new absolute private directory> --authorize-one-iagent-call');
+const provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8'))
+  .providers.iagent;
+if (
+  provider.api !== 'openai-completions' ||
+  !provider.authHeader ||
+  !provider.models.some((m) => m.id === PI_MODEL) ||
+  !/^\$[A-Z_][A-Z0-9_]*$/.test(provider.apiKey)
+)
+  throw Error('Incompatible Pi configuration');
+const apiKey = process.env[provider.apiKey.slice(1)];
+const transport = createPiPatchTransport({ baseUrl: provider.baseUrl, apiKey });
+const git = (ref) => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8', timeout: 3000 }).trim();
+const files = ['browser.mjs', 'core.mjs', 'index.html'].map((name) => ({
+  path: name,
+  text: fs.readFileSync(new URL('../workspace/reference-games/roguelite/' + name, import.meta.url), 'utf8'),
+}));
+const goal =
+  'Fix keyboard movement immediately after clicking Resume or Restart, even while a button is focused. Keep Space and Enter activating focused buttons, and preserve keyboard attacks when focus returns to the game. Preserve all unrelated behavior. Edit only browser.mjs. Return complete replacement text and the exact supplied hashes, JSON only without code fences.';
+fs.mkdirSync(root, { mode: 0o700 });
+const store = new ScopedCandidateStore(root),
+  ledger = new ModelOperationStore(root);
+const runId = randomUUID(),
+  projectId = randomUUID(),
+  operationId = randomUUID(),
+  startedAt = Date.now(),
+  deadlineAt = startedAt + 240000;
+const metadata = {
+  task: mode,
+  runId,
+  projectId,
+  operationId,
+  startedAt,
+  deadlineAt,
+  commit: git('HEAD'),
+  tree: git('HEAD^{tree}'),
+  node: process.version,
+  provider: 'iagent',
+  model: PI_MODEL,
+  maxCalls: 1,
+  maxTokens: 60000,
+  maxOutputTokens: 32000,
+  cost: null,
+};
+try {
+  store.createRun({ runId, projectId, deadlineAt, files, writePaths: ['browser.mjs'] });
+  ledger.createRun({ runId, projectId, deadlineAt, maxCalls: 1, tokenBudget: metadata.maxTokens });
+  const lease = store.claim(runId, projectId, randomUUID(), 30000);
+  const request = prepareScopedPatchRequest(store, lease, {
+    goal,
+    model: PI_MODEL,
+    maxTokens: metadata.maxTokens,
+    maxOutputTokens: metadata.maxOutputTokens,
+  });
+  fs.writeFileSync(path.join(root, 'run.json'), JSON.stringify({ ...metadata, sourceSha: request.baseSha }), {
+    flag: 'wx',
+    mode: 0o600,
+  });
+  const stop = new AbortController();
+  const heartbeat = setInterval(() => {
+    try {
+      store.renew(lease, 30000);
+    } catch {
+      stop.abort();
+    }
+  }, 5000);
+  try {
+    const result = await executeScopedPatch({
+      store,
+      lease,
+      ledger,
+      operationId,
+      request,
+      transport,
+      authorized: true,
+      secrets: [apiKey],
+      signal: stop.signal,
+    });
+    const summary = {
+      ...metadata,
+      sourceSha: request.baseSha,
+      endedAt: Date.now(),
+      result,
+      usage: ledger.status(runId),
+    };
+    fs.writeFileSync(path.join(root, 'outcome.json'), JSON.stringify(summary), { flag: 'wx', mode: 0o600 });
+    console.log(JSON.stringify(summary));
+    if (result.state !== 'applied') process.exitCode = 1;
+  } finally {
+    clearInterval(heartbeat);
+  }
+} finally {
+  store.close();
+  ledger.close();
+}
