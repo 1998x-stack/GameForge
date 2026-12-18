@@ -95,3 +95,33 @@ test('escaped credentials in a proposal fail closed before storing or applying i
   assert.equal((await executeScopedPatch({...f.options,secrets:[escaped],transport,authorized:true})).reason,'unknown-provider-outcome');assert.equal(calls,1);
   for(const name of fs.readdirSync(f.root))if(name.endsWith('.sqlite')||name.endsWith('-wal')||name.endsWith('-shm')){const data=fs.readFileSync(path.join(f.root,name));assert.ok(!data.includes(Buffer.from(escaped)));assert.ok(!data.includes(Buffer.from(output)));}
 });
+
+test('reconstruct the authorized request after restart even when the candidate has advanced',async t=>{
+  const f=fixture(t);
+  const applied=await executeScopedPatch({...f.options,authorized:true,
+    transport:async()=>({output:JSON.stringify(f.proposal),tokens:100})});
+  assert.equal(applied.state,'applied');
+  const reopened=new ModelOperationStore(f.root);
+  t.after(()=>reopened.close());
+  const options={...f.options,ledger:reopened};
+  delete options.request;
+  assert.deepEqual(await executeScopedPatch(options),applied);
+  assert.equal(reopened.status(f.runId).calls,1);
+  await assert.rejects(executeScopedPatch({...options,operationId:randomUUID()}),/missing/i);
+  const db=new (process.getBuiltinModule('node:sqlite').DatabaseSync)(reopened.filename);
+  try{
+    db.prepare('UPDATE model_requests SET body=? WHERE operation_id=?')
+      .run(JSON.stringify({...f.request,goal:'Corrupted goal'}),options.operationId);
+    await assert.rejects(executeScopedPatch(options),/identity/i);
+  }finally{db.close();}
+});
+
+test('a fresh worker never redispatches an unknown operation from its saved request',async t=>{
+  const f=fixture(t);
+  let sends=0;
+  const options={...f.options,authorized:true,transport:async()=>{sends++;throw Error('offline');}};
+  assert.equal((await executeScopedPatch(options)).reason,'unknown-provider-outcome');
+  delete options.request;
+  assert.equal((await executeScopedPatch(options)).reason,'unknown-provider-outcome');
+  assert.equal(sends,1);
+});

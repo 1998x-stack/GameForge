@@ -164,3 +164,17 @@ test('ten pairs of independent contenders receive exactly one send permit', { ti
   }
   console.log(JSON.stringify({ event: 'model-operation-dispatch-races', pairs: 10, duplicatePermits: 0 }));
 });
+
+test('v1 migration preserves unknown dispatch and cannot infer an absent request', t=>{
+  const {store,operation,root}=fixture(t);
+  store.reserve(operation);
+  store.beginDispatch(operation);
+  const db=new (process.getBuiltinModule('node:sqlite').DatabaseSync)(store.filename);
+  try { db.exec('DROP TABLE model_requests; PRAGMA user_version=1;'); }
+  finally { db.close(); }
+  const migrated=new ModelOperationStore(root);
+  t.after(()=>migrated.close());
+  assert.throws(()=>migrated.savedRequest(operation.runId,operation.operationId),/missing/i);
+  assert.equal(migrated.recover(operation).action,'needs-human');
+  assert.throws(()=>migrated.beginDispatch(operation),/do not resend/i);
+});
