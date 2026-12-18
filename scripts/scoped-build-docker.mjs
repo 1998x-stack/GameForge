@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import './forge-worker-loader.mjs';
 import { ScopedCandidateStore } from '../lib/agent-loop/scoped-candidate.mjs';
-import { runScopedVerification } from '../lib/agent-loop/scoped-build.mjs';
+import { observeScopedBuild, runScopedVerification } from '../lib/agent-loop/scoped-build.mjs';
 const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'forge-scoped-real-'));
 process.env.AI_GAME_DURABLE_ROOT = path.join(root, 'dispatch');
 const store = new ScopedCandidateStore(path.join(root, 'candidates'));
@@ -63,6 +63,14 @@ try {
       if (kind === 'no-movement') {
         files[1].text += '\n// synthetic regression fixture';
         store.applyPatch(lease, randomUUID(), patch(store.read(lease), files));
+      }
+      if(kind==='baseline'){
+        // Known V0 control exercises the probe transport and per-tick restore.
+        const probes=[{seed:31,x:80,y:60,px:200,py:60,ticks:12,attackAt:0,moveDown:false,referenceChaser:true}];
+        const control=await observeScopedBuild(store.read(lease),{runId,projectId},randomUUID(),probes);
+        assert.equal(control.report.status,'passed');
+        assert.deepEqual(control.traces,[Array.from({length:12},(_,i)=>[81+i,60,0,100,0,0])]);
+        if(artifacts)fs.writeFileSync(path.join(artifacts,'observation-control.json'),JSON.stringify(control));
       }
       const result = await runScopedVerification(store, lease);
       const { report } = result;

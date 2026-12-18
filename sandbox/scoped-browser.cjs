@@ -71,13 +71,13 @@ async function main(){
       if(!Array.isArray(probes)||probes.length>10||probes.some(p=>!Number.isSafeInteger(p.ticks)||p.ticks<1||p.ticks>200))throw Error('Probe bound');
       traces=await page.evaluate(async ({probes,url})=>{
         const {RogueliteCore}=await import(url);
-        return probes.map(({seed,x,y,px,py,ticks,attackAt,moveDown})=>{
+        return probes.map(({seed,x,y,px,py,ticks,attackAt,moveDown,referenceChaser})=>{
           const core=new RogueliteCore(seed);
           const start=core.snapshot();
           Object.assign(start.player,{x:px,y:py});
           start.tick=1;
           start.nextId=2;
-          start.enemies=[{id:1,kind:'charger',fsm:'chase',x,y,vx:0,vy:0,hp:1}];
+          start.enemies=[{id:1,kind:referenceChaser===true?'chaser':'charger',fsm:'chase',x,y,vx:0,vy:0,hp:1}];
           core.restore(start);
           const frames=[];
           let hits=0,kills=0;
