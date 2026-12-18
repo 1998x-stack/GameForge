@@ -136,3 +136,15 @@ test('only the configured Pi model gets the pilot budget and cannot use DeepSeek
   await assert.rejects(createDeepSeekPatchTransport({apiKey:secret,fetch:async()=>{sends++;}})(request),/provider mismatch/i);
   assert.equal(sends,0);
 });
+
+test('Pi stream requires one terminal stop and measured usage, drops reasoning and rejects partial responses',async()=>{
+  const {collectPiPatch}=await import('../lib/agent-loop/scoped-model-executor.mjs');
+  const start={choices:[{index:0,delta:{content:'{',reasoning_content:'private thinking'}}]};
+  const stop={choices:[{index:0,delta:{content:'}'},finish_reason:'stop'}]};
+  const usage={choices:[],usage:{total_tokens:400}};
+  assert.deepEqual(await collectPiPatch([start,stop,usage]),{output:'{}',tokens:400});
+  for(const bad of [[start,usage],[start,stop],[start,stop,stop,usage],[start,stop,usage,start],
+    [start,{choices:[{finish_reason:'length'}]},usage],[start,stop,{usage:{total_tokens:-1}}],
+    [{choices:[{delta:{content:'x'.repeat(250001)}}]},stop,usage]])
+    await assert.rejects(collectPiPatch(bad));
+});
