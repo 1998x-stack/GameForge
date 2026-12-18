@@ -41,7 +41,16 @@ function replay() {
     const mission = frozenMission();
     if (run.task === 'movement-regression')
       mission.files[0].text = mission.files[0].text.replace('keys.add(event.code)', 'void event.code');
-    assert.deepEqual(files, mission.files);
+    if (run.parent) {
+      assert.equal(run.task, 'mission-001');
+      assert.equal(hash(files), run.parent.sourceSha);
+      assert.deepEqual(
+        files.map((f) => f.path),
+        mission.files.map((f) => f.path),
+      );
+      assert.deepEqual(files[2], mission.files[2]);
+      assert.ok(Number.isInteger(run.parent.depth) && run.parent.depth >= 1 && run.parent.depth <= 3);
+    } else assert.deepEqual(files, mission.files);
     assert.equal(hash(files), run.sourceSha);
     if (run.task === 'mission-001') assert.equal(run.contractSha, mission.contractSha);
     let revision = 0;

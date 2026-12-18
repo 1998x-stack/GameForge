@@ -1,5 +1,6 @@
 /** Trusted local CLI. One explicit authorization per new, private pilot. */
 import fs from 'node:fs';
+import { repairInput } from '../lib/agent-loop/pilot-repair.mjs';
 import { createScopedBuild } from '../lib/agent-loop/scoped-build.mjs';
 import { frozenMission } from '../lib/game-environment/mission-001.mjs';
 import os from 'node:os';
@@ -15,14 +16,15 @@ import {
   PI_MODEL,
 } from '../lib/agent-loop/scoped-model-executor.mjs';
 
-const [mode, root, permission] = process.argv.slice(2);
+const [mode, root, permission, parent, traceSha] = process.argv.slice(2);
+const repair = mode === 'mission-001' && permission === '--authorize-one-repair';
 const split = mode === 'mission-001' && permission === '--authorize-two-scoped-calls';
 const staged = mode === 'mission-001' && permission === '--authorize-four-stages';
 const maxCalls = staged ? 4 : split ? 2 : 1;
 if (
   !['resume-input', 'movement-regression', 'mission-001'].includes(mode) ||
   !path.isAbsolute(root) ||
-  (!split && !staged && permission !== '--authorize-one-iagent-call')
+  (!repair && !split && !staged && permission !== '--authorize-one-iagent-call')
 )
   throw Error('Expected task <new absolute private directory> --authorize-one-iagent-call');
 // Pin the environment variable reference as well as the endpoint. Never
@@ -55,7 +57,8 @@ const transport = createPiPatchTransport({
 });
 const git = (ref) => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8', timeout: 3000 }).trim();
 const mission = frozenMission();
-const files = mission.files;
+const previous = repair ? repairInput(parent, traceSha, mission.contractSha) : null;
+const files = previous?.files ?? mission.files;
 if (mode === 'movement-regression')
   files[0].text = files[0].text.replace('keys.add(event.code)', 'void event.code');
 const goal =
@@ -75,6 +78,7 @@ const runId = randomUUID(),
   deadlineAt = startedAt + (staged ? 1500000 : split ? 900000 : 600000);
 const metadata = {
   task: mode,
+  parent: previous?.parent,
   contractSha: mode === 'mission-001' ? mission.contractSha : undefined,
   runId,
   projectId,
@@ -97,41 +101,43 @@ try {
     projectId,
     deadlineAt,
     files,
-    writePaths: mode === 'mission-001' ? mission.writePaths : ['browser.mjs'],
+    writePaths: repair ? ['core.mjs'] : mode === 'mission-001' ? mission.writePaths : ['browser.mjs'],
   });
   ledger.createRun({ runId, projectId, deadlineAt, maxCalls, tokenBudget: metadata.maxTokens * maxCalls });
   const lease = store.claim(runId, projectId, randomUUID(), 30000);
-  const stages = staged
-    ? [
-        [
-          'core.mjs',
-          'Only design the charger representation and add a single self-contained chase / windup update function. It must lock direction and leave a clear interface for a later charge update. Do not modify the main tick, spawning, restore or rendering yet.',
-        ],
-        [
-          'core.mjs',
-          'Only add the charge and recovery update logic compatible with the previous step. Keep moving for 30 ticks unless blocked, stop at the last legal pixel. Single damage even if overlapping across ticks. Return to chase on recovery expiry. Do not edit spawning or restore yet.',
-        ],
-        [
-          'core.mjs',
-          'Complete simulation integration only. Wire the prior functions into tick, include chargers in seeded spawns, extend snapshot validation for fresh and active states, retain chaser behavior and all GEP exports.',
-        ],
-        [
-          'browser.mjs',
-          'Only draw the new enemy and a distinct visible warning during windup matching the supplied core. Preserve controls and other gameplay.',
-        ],
-      ]
-    : split
+  const stages = repair
+    ? [['core.mjs', previous.goal]]
+    : staged
       ? [
           [
             'core.mjs',
-            'Implement simulation and snapshots only. Preserve existing exports. Visible stationary warning then movement until blocked or 30 ticks. Deal contact damage without stopping on player contact. On expiry of recovery return to chase. Rendering is a separate turn.',
+            'Only design the charger representation and add a single self-contained chase / windup update function. It must lock direction and leave a clear interface for a later charge update. Do not modify the main tick, spawning, restore or rendering yet.',
+          ],
+          [
+            'core.mjs',
+            'Only add the charge and recovery update logic compatible with the previous step. Keep moving for 30 ticks unless blocked, stop at the last legal pixel. Single damage even if overlapping across ticks. Return to chase on recovery expiry. Do not edit spawning or restore yet.',
+          ],
+          [
+            'core.mjs',
+            'Complete simulation integration only. Wire the prior functions into tick, include chargers in seeded spawns, extend snapshot validation for fresh and active states, retain chaser behavior and all GEP exports.',
           ],
           [
             'browser.mjs',
-            'Implement rendering only for the Charger in the supplied core. Clearly distinguish enemies and show visible warning throughout windup. Preserve controls.',
+            'Only draw the new enemy and a distinct visible warning during windup matching the supplied core. Preserve controls and other gameplay.',
           ],
         ]
-      : [[undefined, goal]];
+      : split
+        ? [
+            [
+              'core.mjs',
+              'Implement simulation and snapshots only. Preserve existing exports. Visible stationary warning then movement until blocked or 30 ticks. Deal contact damage without stopping on player contact. On expiry of recovery return to chase. Rendering is a separate turn.',
+            ],
+            [
+              'browser.mjs',
+              'Implement rendering only for the Charger in the supplied core. Clearly distinguish enemies and show visible warning throughout windup. Preserve controls.',
+            ],
+          ]
+        : [[undefined, goal]];
   const turnRequest = ([lineTarget, instruction]) =>
     prepareScopedPatchRequest(store, lease, {
       ...(lineTarget ? { lineTarget } : {}),
@@ -178,6 +184,12 @@ try {
         secrets: [apiKey],
         signal: stop.signal,
       });
+    if (repair)
+      fs.writeFileSync(
+        path.join(parent, 'repair-reservation.json'),
+        JSON.stringify({ runId, operationId, traceSha }),
+        { flag: 'wx', mode: 0o600 },
+      );
     const steps = [];
     let result;
     for (const [index, stage] of stages.entries()) {
