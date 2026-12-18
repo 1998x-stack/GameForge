@@ -14,7 +14,7 @@ import {
 } from '../lib/agent-loop/scoped-model-executor.mjs';
 
 const [mode, root, permission] = process.argv.slice(2);
-if (mode !== 'resume-input' || !path.isAbsolute(root) || permission !== '--authorize-one-iagent-call')
+if (!['resume-input','movement-regression'].includes(mode) || !path.isAbsolute(root) || permission !== '--authorize-one-iagent-call')
   throw Error('Expected resume-input <new absolute private directory> --authorize-one-iagent-call');
 const provider = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.pi/agent/models.json'), 'utf8'))
   .providers.iagent;
@@ -26,13 +26,19 @@ if (
 )
   throw Error('Incompatible Pi configuration');
 const apiKey = process.env[provider.apiKey.slice(1)];
-const transport = createPiPatchTransport({ baseUrl: provider.baseUrl, apiKey });
+const diagnostics=[];
+const transport = createPiPatchTransport({ baseUrl: provider.baseUrl, apiKey, diagnostic:event=>{
+  diagnostics.push({...event,at:Date.now()});
+  console.error(JSON.stringify(event));
+} });
 const git = (ref) => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8', timeout: 3000 }).trim();
 const files = ['browser.mjs', 'core.mjs', 'index.html'].map((name) => ({
   path: name,
   text: fs.readFileSync(new URL('../workspace/reference-games/roguelite/' + name, import.meta.url), 'utf8'),
 }));
-const goal =
+if(mode==='movement-regression')files[0].text=files[0].text.replace('keys.add(event.code)','void event.code');
+const goal = mode==='movement-regression'?
+  'Real Docker browser verification passed startup but ArrowRight failed to move the player after focusing the canvas. Repair input handling in browser.mjs only. Preserve all other game and button behavior. Return the complete replacement file with the exact hashes as JSON, no code fences.':
   'Fix keyboard movement immediately after clicking Resume or Restart, even while a button is focused. Keep Space and Enter activating focused buttons, and preserve keyboard attacks when focus returns to the game. Preserve all unrelated behavior. Edit only browser.mjs. Return complete replacement text and the exact supplied hashes, JSON only without code fences.';
 fs.mkdirSync(root, { mode: 0o700 });
 const store = new ScopedCandidateStore(root),
@@ -41,7 +47,7 @@ const runId = randomUUID(),
   projectId = randomUUID(),
   operationId = randomUUID(),
   startedAt = Date.now(),
-  deadlineAt = startedAt + 240000;
+  deadlineAt = startedAt + 600000;
 const metadata = {
   task: mode,
   runId,
@@ -97,10 +103,15 @@ try {
       ...metadata,
       sourceSha: request.baseSha,
       endedAt: Date.now(),
+      diagnostics,
       result,
       usage: ledger.status(runId),
     };
     fs.writeFileSync(path.join(root, 'outcome.json'), JSON.stringify(summary), { flag: 'wx', mode: 0o600 });
+    if(result.state==='applied'){
+      const snapshot=store.read(lease);
+      fs.writeFileSync(path.join(root,'candidate.json'), JSON.stringify(snapshot),{flag:'wx',mode:0o600});
+    }
     console.log(JSON.stringify(summary));
     if (result.state !== 'applied') process.exitCode = 1;
   } finally {
