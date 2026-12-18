@@ -3,7 +3,7 @@
 const fs=require('node:fs');
 const {chromium}=require('playwright');
 const {ORIGIN,ENTRY,CHECKS,bytesHash,validateBuild,validateReport}=require('./scoped-protocol.cjs');
-const CSP="sandbox allow-scripts; default-src 'none'; script-src "+ORIGIN+"; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'";
+const CSP="sandbox allow-scripts; default-src 'none'; script-src "+ORIGIN+"; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'";
 async function main(){
   const raw=fs.readFileSync('/input/job.json');if(raw.length>2200000)throw Error('Scoped job too large');
   const {attemptId,build}=JSON.parse(raw.toString('utf8'));validateBuild(build);
@@ -13,8 +13,20 @@ async function main(){
   let blockedRequests=0,pageErrors=0;
   const browser=await chromium.launch({headless:true,timeout:8000});
   try{
-    const context=await browser.newContext({viewport:{width:1000,height:720},serviceWorkers:'block',acceptDownloads:false});
+    const context=await browser.newContext({viewport:{width:1000,height:720},acceptDownloads:false});
     const page=await context.newPage();page.setDefaultTimeout(2500);
+    // Playwright's registration shim reads navigator.serviceWorker, which throws
+    // in this opaque origin. Enforce isolation before any candidate script runs.
+    const session=await context.newCDPSession(page);
+    await session.send('Network.setBypassServiceWorker',{bypass:true});
+    context.on('serviceworker',()=>{blockedRequests++;});
+    await context.addInitScript(()=>{
+      if(location.protocol==='about:')return;
+      if(self.origin!=='null')throw Error('Expected sandboxed origin');
+      try{if(!navigator.serviceWorker)return;}
+      catch(error){if(error.name==='SecurityError')return;throw error;}
+      throw Error('Unexpected service worker access');
+    });
     page.on('pageerror',()=>{pageErrors++;});page.on('console',message=>{if(message.type()==='error')pageErrors++;});
     let delivered=false;
     await context.route('**/*',route=>{
@@ -41,6 +53,8 @@ async function main(){
       await pause.click();await restart.click();
       if(await canvas.getAttribute('data-x')!=='160'||await canvas.getAttribute('data-y')!=='240'||await canvas.getAttribute('data-tick')!=='0')throw Error('Unexpected initial arena');
       pass('startup');await screenshot('before');await resume.click();
+      // Resume retains button focus. V0 reserves keyboard events on buttons.
+      await canvas.click();
       await page.keyboard.down('ArrowRight');
       try{await page.waitForFunction(()=>Number(document.querySelector('#gameCanvas')?.dataset.x)>=190,null,{timeout:2500});}
       finally{await page.keyboard.up('ArrowRight');}
