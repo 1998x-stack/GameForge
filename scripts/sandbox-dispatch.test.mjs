@@ -13,7 +13,7 @@ import { SandboxDispatchStore } from '../lib/sandbox/dispatch-store.mjs';
 const test=(name,fn)=>nodeTest(name,{skip:process.platform!=='linux'},fn);
 
 function fixture(t, maxConcurrent=2, maxQueued=3) {
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'sandbox-dispatch-'));
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'sandbox-dispatch-'));
   const store=new SandboxDispatchStore(root,{maxConcurrent,maxQueued});
   t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});
   return {root,store,maxConcurrent,maxQueued};

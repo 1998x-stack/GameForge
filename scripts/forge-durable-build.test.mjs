@@ -11,7 +11,7 @@ import './forge-worker-loader.mjs';
 const {enqueueDurableVerify,openVerifyStore,durableBuildDownload}=await import('../lib/agent-loop/durable-verify.ts');
 const repository=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 function fixture(t) {
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-durable-build-'));
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-durable-build-'));
   const app=path.join(root,'app'), privateRoot=path.join(root,'private'), projectId=randomUUID();
   const project=path.join(app,'user_space',projectId);
   fs.mkdirSync(path.join(project,'scripts'),{recursive:true});

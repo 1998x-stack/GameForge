@@ -17,7 +17,7 @@ const projectId = '00000000-0000-4000-8000-000000000001';
 const command = (overrides = {}) => ({projectId, commandId:randomUUID(), inputSha, durationMs:120000, ...overrides});
 const completion = (lease, overrides = {}) => ({jobId:lease.jobId, owner:lease.owner, epoch:lease.epoch, expectedRevision:lease.revision, inputSha, ...overrides});
 function fixture(t, options) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-job-store-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'forge-job-store-'));
   const filename = path.join(root, 'queue.sqlite');
   const store = new VerifyJobStore(filename, options);
   t.after(() => { store.close(); fs.rmSync(root, {recursive:true, force:true}); });
@@ -199,7 +199,7 @@ test('human approval binds exact evidence; accepted pointer survives a new candi
 
 // Simulate a real v2 database layout without granting trust to its existing bytes.
 test('v2 migration preserves accepted history but never backfills artifact trust', t => {
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-schema-migration-'));
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-schema-migration-'));
   const filename=path.join(root,'queue.sqlite');
   const {DatabaseSync}=process.getBuiltinModule('node:sqlite');
   let store=new VerifyJobStore(filename);
@@ -298,7 +298,7 @@ test('two real producer processes cannot oversubscribe the last pending slot', a
 });
 
 test('v3 admission migration preserves an over-capacity backlog without cancelling or resetting deadlines', t => {
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-admission-migration-'));
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-admission-migration-'));
   const filename=path.join(root,'queue.sqlite');
   let store=new VerifyJobStore(filename,{maxConcurrent:1,maxPending:3});
   t.after(()=>{store?.close();fs.rmSync(root,{recursive:true,force:true});});

@@ -9,7 +9,7 @@ import { ModelOperationStore } from '../lib/agent-loop/model-operation-store.mjs
 import { prepareScopedPatchRequest, executeScopedPatch, createDeepSeekPatchTransport } from '../lib/agent-loop/scoped-model-executor.mjs';
 const secret='fixture-secret-4f6a-never-persist',sha=text=>createHash('sha256').update(text).digest('hex');
 function fixture(t){
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-scoped-executor-')),store=new ScopedCandidateStore(root),ledger=new ModelOperationStore(root);
+  const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-scoped-executor-')),store=new ScopedCandidateStore(root),ledger=new ModelOperationStore(root);
   t.after(()=>{store.close();ledger.close();fs.rmSync(root,{recursive:true,force:true});});
   const runId=randomUUID(),projectId=randomUUID(),deadlineAt=Date.now()+120000;
   store.createRun({runId,projectId,deadlineAt,files:[{path:'core.mjs',text:'export const hp=100;\n'}],writePaths:['core.mjs']});

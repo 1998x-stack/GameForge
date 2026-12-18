@@ -12,7 +12,7 @@ import { ModelOperationStore } from '../lib/agent-loop/model-operation-store.mjs
 const sha = text => createHash('sha256').update(text).digest('hex');
 const core = 'export const hp = 100;\n', browser = 'import {hp} from "./core.mjs";\n';
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-scoped-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'forge-scoped-'));
   const store = new ScopedCandidateStore(root);
   t.after(() => { store.close(); fs.rmSync(root, {recursive:true, force:true}); });
   const input = {runId:randomUUID(), projectId:randomUUID(), deadlineAt:Date.now()+120000,
@@ -114,7 +114,7 @@ test('30 real process interruptions reconcile candidate and ledger exactly once'
   for(const window of windows){
     // 每批十个独立项目、数据库、实际进程；等待原租约真实到期，而非改写时间戳。
     await Promise.all(Array.from({length:10},async()=>{
-      const root=fs.mkdtempSync(path.join(os.tmpdir(),'forge-scoped-fault-'));
+      const root=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'forge-scoped-fault-'));
       const store=new ScopedCandidateStore(root),ledger=new ModelOperationStore(root);
       let child,exited;
       try{
