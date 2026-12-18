@@ -6,3 +6,6 @@ user_space
 .env*
 output
 *.log
+
+verifier/
+contracts/

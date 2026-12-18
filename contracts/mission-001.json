@@ -1,0 +1,26 @@
+{
+  "id": "mission-001",
+  "version": 1,
+  "intent": "Add a playable Charger enemy to a private copy of Arena V0. Preserve existing controls, chasers, deterministic replay, snapshot restoration and the GEP interface.",
+  "rules": {
+    "tickHz": 60,
+    "triggerDistancePx": 180,
+    "visibleWindupTicks": 45,
+    "directionLock": "windup-start",
+    "chargePixelsPerTick": 6,
+    "maxChargeTicks": 30,
+    "stopOn": ["wall", "world-boundary"],
+    "damage": 15,
+    "maxHitsPerCharge": 1,
+    "recoveryTicks": 60,
+    "death": "cancel-all-actions"
+  },
+  "baseline": {
+    "browser.mjs": "21ff5362b3680f27d3edf573a388fa8fa4c34d3b17b97b2d87a79cd74ef5c838",
+    "core.mjs": "9175d31788f8b8e09172ff7847ec9c18958d1b3e0e06fd135847bcca85cf1263",
+    "index.html": "1a8021da27351c2e2d27ad49044829dec649e35dffddd333336c37d58ac76114"
+  },
+  "gepSha": "5d7718226be3bcace346211b45b0bc80fa7c6d5018d3cf27be33e17063881155",
+  "writePaths": ["browser.mjs", "core.mjs"],
+  "interface": "A snapshot must restore a fresh charger as a V0 enemy with kind charger and fsm chase. Use lowercase fsm chase, windup, charge, recover. Show windup for 45 complete ticks starting with the trigger frame. First displacement is the next tick. Enter recover after the last displacement. Include chargers in normal seeded spawns. Preserve V0 integer positions and the other GEP fields."
+}
