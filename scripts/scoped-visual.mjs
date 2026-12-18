@@ -92,9 +92,15 @@ async function measure() {
           assert.ok(Array.isArray(data.replay) && data.replay.length === matrix.length);
           const failures = [];
           data.replay.forEach((status, i) => {
-            assert.ok(['ok', 'digest', 'divergence', 'restore'].includes(status));
             const { seed, policy } = matrix[i];
-            if (status !== 'ok') failures.push({ seed, policy, status });
+            if(Array.isArray(status)){
+              assert.ok(status.length===5&&status.every(Number.isSafeInteger));
+              const [tick,hp,cause,expired,windupUntil]=status;
+              failures.push({seed,policy,status:'restore',tick,hp,cause,expired,windupUntil});
+            }else{
+              assert.ok(['ok','digest','divergence'].includes(status));
+              if(status!=='ok')failures.push({seed,policy,status});
+            }
           });
           record.replayFailures = failures.length;
           write('replay-failures.json', JSON.stringify(failures));

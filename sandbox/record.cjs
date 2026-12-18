@@ -30,8 +30,11 @@ const { ORIGIN, ENTRY, validateBuild, bytesHash } = require('./scoped-protocol.c
         try {
           env.restore(env.snapshot());
           replay.push('divergence');
-        } catch {
-          replay.push('restore');
+        } catch (error) {
+          const s=env.snapshot();
+          const expired=s.enemies.filter(e=>e.fsm==='windup'&&e.windupUntil<s.tick);
+          const causes=['Invalid charger windup','Invalid enemy','Invalid terminal state','Invalid fresh charger','Invalid charger','Invalid timers or score','Invalid player','Invalid event cursor'];
+          replay.push([s.tick,s.player.hp,causes.indexOf(error.message),expired.length,expired[0]?.windupUntil??-1]);
         }
       }
       digests.push(trace.checkpoints.map((c) => c.digest));
