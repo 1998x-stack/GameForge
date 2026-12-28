@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { createScopedBuild } from '../lib/agent-loop/scoped-build.mjs';
 import protocol from '../sandbox/scoped-protocol.cjs';
 import { portablePilot } from '../lib/agent-loop/portable-pilot.mjs';
+import {frozenMission} from '../lib/game-environment/mission-001.mjs';
 import { pilotMatrix } from '../lib/game-environment/pilot-measurement.mjs';
 
 async function measure() {
@@ -25,9 +26,19 @@ async function measure() {
     assert.ok(st.isFile() && st.nlink === 1 && st.size < 1500000);
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   }
-  const { runId, projectId, result } = read('outcome.json');
-  const snapshot = read('candidate.json');
-  assert.ok(result.state === 'applied' && result.receipt.sha === sha && snapshot.sha === sha);
+  assert.ok(!option||option==='--portable');
+  let runId, projectId, snapshot;
+  const reference=sha==='--reference';
+  if(reference){
+    const {files}=frozenMission();
+    runId=randomUUID();projectId=randomUUID();
+    snapshot={files,sha:protocol.hash(files),revision:0};
+  }else{
+    const outcome=read('outcome.json');
+    ({runId,projectId}=outcome);
+    snapshot=read('candidate.json');
+    assert.ok(outcome.result.state==='applied'&&outcome.result.receipt.sha===sha&&snapshot.sha===sha);
+  }
   const build = createScopedBuild(snapshot, {
     runId,
     projectId,
@@ -40,7 +51,8 @@ async function measure() {
   assert.equal(matrix.length, 100);
   const summary = {
     startedAt: Date.now(),
-    sourceSha: sha,
+    sourceSha: snapshot.sha,
+    runId,projectId,reference,
     buildSha: build.buildSha,
     image: build.image,
     release: build.releaseSha,
@@ -56,7 +68,7 @@ async function measure() {
       const stage = root + '/input';
       fs.mkdirSync(stage, { mode: 0o755 });
       fs.chmodSync(stage, 0o755);
-      const html = mode === 'portable' ? portablePilot(build, sha) : null;
+      const html = mode === 'portable' ? portablePilot(build, snapshot.sha) : null;
       if (html) fs.writeFileSync(stage + '/arena.html', html, { mode: 0o644, flag: 'wx' });
       const payload = JSON.stringify({ mode, matrix, build });
       assert.ok(Buffer.byteLength(payload) <= 2200000);

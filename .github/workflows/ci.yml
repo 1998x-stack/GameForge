@@ -72,6 +72,19 @@ jobs:
         env:
           AI_GAME_RELEASE_SHA: ${{ github.sha }}
           AI_GAME_SANDBOX_MODE: required
+      - name: Compare headless replay and browser checkpoints inside separate containers
+        env:
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
+          AI_GAME_SANDBOX_MODE: required
+          AI_GAME_DURABLE_ROOT: ${{ runner.temp }}/pilot-dispatch
+        run: |
+          test "$(docker image inspect --format='{{.Id}}' ai-game-sandbox:ci)" = "$AI_GAME_SANDBOX_IMAGE"
+          docker build -f sandbox/Dockerfile.pilot --build-arg BASE=ai-game-sandbox:ci -t ai-game-pilot:ci .
+          export AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-pilot:ci)
+          target="$RUNNER_TEMP/scoped-build-evidence/reference"
+          mkdir -m 700 "$target"
+          node --experimental-strip-types scripts/scoped-visual.mjs "$target" --reference
+          node --experimental-strip-types scripts/scoped-visual.mjs "$target" --reference --portable
       - uses: actions/upload-artifact@v4
         if: always()
         with:
