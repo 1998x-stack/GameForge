@@ -49,8 +49,9 @@ function defaultBoard(root: string): DesignBoard {
 export interface LoadedBoard { board: DesignBoard; revision: string }
 export function loadDesignBoard(root: string): LoadedBoard {
   const raw = readRaw(root);
-  return { board: raw === null ? defaultBoard(root) : parseDesignBoard(JSON.parse(raw)),
-    revision: fingerprint(raw ?? '') };
+  const board = raw === null ? defaultBoard(root) : parseDesignBoard(JSON.parse(raw));
+  // Until the first save, the design document supplies the editable board.
+  return { board, revision: fingerprint(raw ?? JSON.stringify(board)) };
 }
 function sourceDiff(root: string): string {
   try {
@@ -120,8 +121,7 @@ export function saveDesignBoard(root: string, candidate: unknown, expectedRevisi
     throw err;
   }
   try {
-    const current = readRaw(root);
-    if (fingerprint(current ?? '') !== expectedRevision) throw new BoardConflictError();
+    if (loadDesignBoard(root).revision !== expectedRevision) throw new BoardConflictError();
     const temporary = validateWorkspacePath('design.board.' + crypto.randomUUID() + '.tmp', root, true);
     try {
       fs.writeFileSync(temporary, serialized, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
