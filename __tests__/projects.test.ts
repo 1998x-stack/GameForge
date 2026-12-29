@@ -34,6 +34,24 @@ afterEach(async () => {
   }
 });
 
+it('opens a named, editable 3D preset and rejects ambiguous template selections', async () => {
+  const make = (data: unknown) => POST(new Request('http://localhost/api/session', {
+    method: 'POST', body: JSON.stringify(data),
+  }));
+  for (const body of [{ level: 'missing' }, { level: 'crystal', template: 'snake' },
+    { level: 'starter', from: {} }, { level: ['crystal'] }]) {
+    expect((await make(body)).status).toBe(400);
+  }
+  const reply = await make({ title: 'Crystal Station', level: 'crystal' });
+  expect(reply.status).toBe(200);
+  const { sessionId } = await reply.json();
+  created.push(sessionId);
+  const scene = JSON.parse(fs.readFileSync(path.join(base, sessionId, 'scene3d.json'), 'utf8'));
+  expect(scene.title).toBe('Crystal Station');
+  expect(scene.objects.filter((obj: { role: string }) => obj.role === 'pickup')).toHaveLength(3);
+  expect(projectSummary(sessionId)).toMatchObject({ surface: 'scene3d', hasBuild: false });
+});
+
 it('restores a board-only draft after eviction without initializing or registering anything', async () => {
   const { id, root } = await create('Board game');
   const board = path.join(root, 'design.board.json');

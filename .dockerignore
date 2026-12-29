@@ -1,6 +1,11 @@
 node_modules
 .next
 user_space
+.gameforge
+local-exports
+**/AGENTS.md
+**/INDEX.md
+**/DIRECTORY.md
 .git
 .gitignore
 .env*

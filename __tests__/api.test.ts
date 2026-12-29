@@ -23,6 +23,13 @@ vi.mock('next/server', () => {
   return { NextResponse: MockNextResponse };
 });
 
+// This suite only supplies a legacy output/index.html in its fake workspace.
+// Versioned previews and recovery use real files in the artifact tests.
+vi.mock('@/lib/build/artifacts', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/build/artifacts')>(),
+  readLatestBuild: vi.fn(() => null),
+}));
+
 vi.mock('fs/promises', () => ({
   default: {
     access: vi.fn<() => Promise<void>>(),
@@ -66,6 +73,7 @@ vi.mock('fs', () => ({
 
 vi.mock('@/lib/workspace/manager', () => ({
   createWorkspace: vi.fn(),
+  restoreWorkspace: vi.fn(),
   getWorkspace: vi.fn(),
 }));
 
@@ -108,6 +116,7 @@ vi.mock('openai', () => ({
 
 vi.mock('child_process', () => ({
   execSync: vi.fn(),
+  execFile: () => { throw new Error('API fixtures must not start external processes'); },
 }));
 
 vi.mock('playwright', () => ({
@@ -122,7 +131,7 @@ import { POST as BuildPost } from '@/app/api/build/route';
 import { GET as PreviewGet } from '@/app/api/preview/[sessionId]/route';
 import { GET as SessionGet } from '@/app/api/session/[sessionId]/route';
 
-import { createWorkspace, getWorkspace } from '@/lib/workspace/manager';
+import { createWorkspace, getWorkspace, restoreWorkspace } from '@/lib/workspace/manager';
 import { createAgent } from '@/lib/agent/factory';
 import { readScaffoldDocs, getGotchas } from '@/lib/scaffold/reader';
 import { agentSessions, jsonlExists, readJsonl } from '@/lib/session-store';
@@ -144,7 +153,7 @@ const API_KEY = 'sk-test-key-12345';
 function chatRequest(body: unknown, url = 'http://localhost/api/chat'): Request {
   return new Request(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
     body: JSON.stringify(body),
   });
 }
@@ -152,7 +161,7 @@ function chatRequest(body: unknown, url = 'http://localhost/api/chat'): Request 
 function buildRequest(body: unknown): Request {
   return new Request('http://localhost/api/build', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
     body: JSON.stringify(body),
   });
 }
@@ -174,6 +183,7 @@ const DEFAULT_CONFIG = {
 
 function mockAgent() {
   return {
+    matchesConfig: vi.fn().mockReturnValue(true),
     sendMessage: vi.fn<() => Promise<unknown>>().mockResolvedValue({
       message: 'Test reply',
       toolCalls: [],
@@ -223,6 +233,7 @@ describe('POST /api/chat', () => {
   beforeEach(() => {
     // Default happy-path mocks for tests that need a working agent
     vi.mocked(createWorkspace).mockResolvedValue(mockWorkspace());
+    vi.mocked(restoreWorkspace).mockResolvedValue(mockWorkspace());
     vi.mocked(readScaffoldDocs).mockResolvedValue([]);
     vi.mocked(getGotchas).mockResolvedValue('');
     vi.mocked(createAgent).mockReturnValue(mockAgent());
@@ -456,6 +467,35 @@ describe('POST /api/chat', () => {
     expect(res.status).toBe(200);
     const contentType = res.headers.get('Content-Type');
     expect(contentType).toBe('text/event-stream');
+    await res.text();
+  });
+
+  it('applies updated credentials on the next turn, restores history, and drops publication privileges', async () => {
+    const cached = mockAgent();
+    cached.matchesConfig.mockReturnValue(false);
+    agentSessions.set(VALID_UUID, cached);
+    const fresh = mockAgent();
+    vi.mocked(createAgent).mockReturnValue(fresh);
+    vi.mocked(jsonlExists).mockReturnValue(true);
+    const history = [{ role: 'assistant' as const, content: 'Prior turn', reasoning_content: 'retained' }];
+    vi.mocked(readJsonl).mockResolvedValue(history);
+    const config = { ...DEFAULT_CONFIG, apiKey: 'test-only-updated', githubToken: 'test-only-publication' };
+    const res = await ChatPost(chatRequest({ sessionId: VALID_UUID, message: 'check config', stream: true, config }));
+    expect(await res.text()).toBe('');
+    expect(createAgent).toHaveBeenCalledWith(expect.objectContaining({
+      apiKey: config.apiKey, githubToken: config.githubToken,
+    }), expect.any(String), expect.any(String));
+    expect(fresh.loadHistory).toHaveBeenCalledWith(history);
+    expect(fresh.sendMessageStream).toHaveBeenCalledWith('check config', expect.any(Function), expect.any(AbortSignal));
+    expect(cached.sendMessageStream).not.toHaveBeenCalled();
+    expect(agentSessions.has(VALID_UUID)).toBe(false);
+  });
+
+  it('refuses a cross-site chat request before creating an assistant', async () => {
+    const req = chatRequest({ sessionId: VALID_UUID, message: 'test', config: DEFAULT_CONFIG });
+    req.headers.set('Origin', 'https://other.invalid');
+    expect((await ChatPost(req)).status).toBe(403);
+    expect(createAgent).not.toHaveBeenCalled();
   });
 
   it('reuses existing agent session on subsequent messages', async () => {
@@ -1361,7 +1401,7 @@ describe('write_file handler', () => {
   });
 
   it('refuses to overwrite existing file by default', async () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.existsSync).mockImplementation(name => String(name).endsWith('/existing.js'));
 
     await expect(
       handler(
@@ -1372,7 +1412,7 @@ describe('write_file handler', () => {
   });
 
   it('overwrites existing file when overwrite is true', async () => {
-    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.existsSync).mockImplementation(name => String(name).endsWith('/existing.js'));
 
     const result = await handler(
       {
@@ -1395,6 +1435,12 @@ describe('edit_file handler', () => {
     vi.mocked(fs.realpathSync).mockReturnValue(
       TEST_ROOT + '/scripts/game.js',
     );
+  });
+
+  it('rejects an empty edit search before scanning the file', async () => {
+    await expect(handler({ path: 'scripts/game.js', old_str: '', new_str: 'text' }, TEST_ROOT))
+      .rejects.toThrow('non-empty old_str');
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
 
   it('replaces unique old_str with new_str', async () => {

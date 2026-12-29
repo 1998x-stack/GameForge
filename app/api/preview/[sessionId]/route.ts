@@ -1,68 +1,29 @@
-import { getWorkspace } from '@/lib/workspace/manager';
 import fs from 'fs/promises';
 import path from 'path';
-import { NextResponse } from 'next/server';
+import { CONFIG } from '@/lib/config';
+import { readBuildDownload, readLatestBuild } from '@/lib/build/artifacts';
+import { previewResponse } from '@/lib/build/preview';
 import { hasSessionCapability } from '@/lib/session/capability';
+import { existingWorkspaceRoot } from '@/lib/workspace/projects';
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const USER_SPACE_DIR = path.join(process.cwd(), 'user_space');
-
-export async function GET(
-  _request: Request,
-  { params }: { params: { sessionId: string } },
-) {
+export async function GET(request: Request, { params }: { params: { sessionId: string } }) {
+  const { sessionId } = params;
+  const uuid = CONFIG.validation.uuidPattern;
+  if (!uuid.test(sessionId)) return new Response('Invalid session ID format', { status: 400 });
+  if (!hasSessionCapability(sessionId)) return new Response('Session capability required', { status: 403 });
+  const id = new URL(request.url).searchParams.get('build');
+  if (id !== null && !uuid.test(id)) return new Response('Invalid build ID', { status: 400 });
+  // Checks the real root, directories and legacy output file even after a server restart.
+  const root = existingWorkspaceRoot(sessionId);
+  if (!root) return new Response('Session not found', { status: 404 });
   try {
-    const { sessionId } = params;
-
-    // Validate sessionId format — prevent path traversal
-    if (!UUID_RE.test(sessionId)) {
-      return new NextResponse('Invalid session ID format', { status: 400 });
-    }
-    if (!hasSessionCapability(sessionId)) {
-      return new NextResponse('Session capability required', { status: 403 });
-    }
-
-    // Try in-memory Map first, then fall back to filesystem (Map may be
-    // wiped by Next.js HMR after code changes during dev)
-    let outputPath: string;
-    const workspace = getWorkspace(sessionId);
-    if (workspace) {
-      outputPath = path.join(workspace.workspacePath, 'output', 'index.html');
-    } else {
-      outputPath = path.join(
-        USER_SPACE_DIR,
-        sessionId,
-        'output',
-        'index.html',
-      );
-    }
-
-    let html: string;
-    try {
-      html = await fs.readFile(outputPath, 'utf-8');
-    } catch {
-      if (workspace) {
-        return new NextResponse('Build output not found. Run a build first.', {
-          status: 404,
-        });
-      }
-      return new NextResponse('Session not found', { status: 404 });
-    }
-
-    return new NextResponse(html, {
-      headers: {
-        'Content-Type': 'text/html',
-        'Cache-Control': 'no-cache',
-        'X-Frame-Options': 'SAMEORIGIN',
-        'Content-Security-Policy':
-          "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; media-src 'self' data: blob:",
-      },
-    });
-  } catch (error) {
-    return new NextResponse(
-      error instanceof Error ? error.message : 'Internal server error',
-      { status: 500 },
-    );
+    // Resolve the committed version first. A legacy unversioned project may
+    // only have output/index.html.
+    const version = id ?? readLatestBuild(root)?.buildId;
+    const html = version ? readBuildDownload(root, version, 'html').content.toString('utf8')
+      : await fs.readFile(path.join(root, 'output', 'index.html'), 'utf8');
+    return previewResponse(html);
+  } catch {
+    return new Response('Build output not found. Run a build first.', { status: 404 });
   }
 }

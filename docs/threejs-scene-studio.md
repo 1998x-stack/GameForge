@@ -1,40 +1,73 @@
-# Three.js 3D Scene Studio
+# GameForge · 3D 关卡创作与验收
 
-## Scope
+在项目根目录启动 `./start.sh -p 3000`，访问[晶体接力试玩](http://127.0.0.1:3000/?play=crystal)。试玩不写项目，也无需模型密钥。浏览器需支持 WebGL 2 和导入映射。关卡使用项目随附的 Three.js r180。
 
-AI Game Studio now includes a **Three.js 3D** tab alongside the original 2D design canvas and Agent-generated Game Preview. The 3D scene editor is intentionally file-native and independent from generated \`scripts/game.js\`: it does not overwrite existing game source or silently trigger a build.
+## 从试玩到自己的游戏
 
-## Designer workflow
+1. 用方向键、WASD 或屏幕箭头移动。先收齐三枚黄色晶体，再抵达紫色终点。触碰红色陷阱会返回起点，保留收集进度。按 R 或右上角的重开按钮会清空本局进度。
+2. 选择「用此模板创作」，输入项目名，点击「创建草稿」。也可以从首页「新建游戏 → 3D 场景」进入，选择「晶体接力」或「初次冒险」。
+3. 在场景中选中物体，拖动它改变 X、Z 位置，拖动空白区域旋转视角。滚轮或加减按钮控制缩放。聚焦按钮将远处的物体移到视野中心，房屋按钮恢复默认视角。位置、欧拉角、缩放和颜色都可以在属性面板编辑。
+4. 吸附间隔可选 0.25、0.5、1，也可关闭。一次拖动或同一输入框内的一轮编辑只占一步撤销记录。左下角按钮或 Ctrl / ⌘ + Z 可以撤销，Shift + Ctrl / ⌘ + Z 可以重做。编辑历史保留最近 60 步，关闭标签页前请保存。
+5. 在「关卡检查」中点击相关问题定位物体。点击「试玩」进入本地游戏，Esc 返回编辑。允许先保存不完整的草稿。构建前需要通过关卡检查。
+6. 「构建并预览」生成固定版本并打开对应预览。「HTML」也会执行构建后再下载。已验证内容相同且存档完好时复用上一版本。预览页可下载单文件 HTML 或 ZIP。用浏览器直接打开 HTML 即可运行。
+7. 「3D 历史版本」显示最近 20 个带场景快照的构建。「载入为草稿」只改变编辑区，可撤销。保存后才写入项目。已有的 2D 源码、审批和历史构建仍独立保留。
 
-1. Open the Next.js studio with \`npm run dev\` and create/open a session.
-2. Select **Three.js 3D**. A starter world shows a player spawn, goal, obstacles and props.
-3. Choose a role (decoration, obstacle, spawn, goal) and primitive (box, sphere, cylinder); click **+** to place it.
-4. Select a mesh in the viewport or object list. Drag meshes on the ground X/Z plane, or edit position / rotation / scale / color numerically. Use right-drag to orbit and mouse wheel to zoom.
-5. **Playtest** runs a bounded WASD / arrow-key navigation prototype with obstacle blocking and goal completion. Press **R** to reset. **Back to Edit** restores editing.
-6. **Save** writes \`scene3d.json\` in the session workspace with an optimistic revision. Concurrent stale edits receive HTTP 409 rather than silently overwriting another editor.
-7. **Build & Preview** explicitly saves, generates \`output/index.html\`, and opens it in the existing sandboxed Game Preview tab.
-8. **HTML** downloads a standalone game entrypoint. The existing **Publish** action can publish the built \`index.html\` as a GitHub Pages site after configuring a personal GitHub token.
+如果已拿到本地交付的 `local-exports/` 文件夹，直接打开 `Crystal-Relay.html` 即可试玩。要修改关卡，请在自己的 3D 项目里导入 `scene3d.json`。导出目录不随代码仓库提交，重新下载时浏览器会按构建 ID 命名。
 
-The main repository's GitHub Pages workflow publishes only the landing page in \`assets/\`. The **studio** itself needs a Next.js server; it cannot be hosted as this repository's static landing page. Exported **games** can be deployed statically.
+![从编辑器查看晶体接力](images/gameforge-scene.png)
 
-## Runtime and data boundaries
+[桌面游戏预览](images/gameforge-scene-preview.png) · [手机操控](images/gameforge-scene-mobile.png) · [手机通关](images/gameforge-scene-win.png)
 
-- Schema v1: 80 objects maximum; fixed primitive/role enums; bounded finite 3D transforms; safe names/IDs/colors; no arbitrary scripts, HTML or external asset URLs.
-- Scene JSON is stored under a validated workspace root. Writers reject symlinks, use an exclusive lock and write with an atomic rename and a SHA-256 compare-and-swap revision.
-- The editor viewport uses \`sandbox="allow-scripts"\` **without** \`allow-same-origin\`. Parent messages are accepted only from that iframe's \`contentWindow\`; child messages are accepted only from the parent.
-- The compiler converts scene data to inert escaped JSON, never executable text. The exported game imports pinned **Three.js 0.180.0** from jsDelivr at runtime. **Internet access to this CDN and WebGL are required.** A later offline packaging pass should vendor the runtime and attach integrity metadata.
-- Game movement uses a simple X/Z arcade controller and axis-aligned collision approximation; it is **not** a full physics engine. Rotated obstacle collision is approximate.
-- Building overwrites the current session \`output/index.html\` preview, but does **not** overwrite \`scripts/game.js\`. Generated source remains independently buildable.
-- Publishing creates an isolated temporary Git repository with only **\`index.html\`**, not a public copy of private workspace source, session metadata, or assets. The temporary directory is removed on completion.
+## 用俯视图检查路线
 
-## Verification
+打开左下角「俯视图」。初始显示从出生点到终点触发区的参考路线。选中任意晶体可查看去往该晶体的路径。薄荷色虚线只显示静态地图上已确认可供球体通行的路径。实际过关仍然要收齐晶体。通路过窄、目标被封住或关卡没有目标时，不画未经确认的路线。
 
-Run \`npm run typecheck && npm run lint && npm test && npm run build\`. The CI browser workflow continues to exercise the original Design Canvas. 3D tests cover schema rejection, HTML escaping, concurrency, symlink protection, same-origin/capability enforcement and build output. Real WebGL visual inspection requires an online Chromium/WebGL environment.
+拖动空白地面可平移地图。滚轮、加减按钮和聚焦工具均可使用。房屋按钮让所有对象回到视野内。拖动物体时隐藏旧路线，松开后重新计算。再按一次「俯视图」可返回原来的透视视角。编辑辅助线不会出现在试玩或下载的游戏内。
 
-## Next stages
+![晶体接力俯视图与参考路线](images/gameforge-scene-map.png)
 
-- Offline vendored Three.js runtime and static artifact integrity
-- Optional GLTF/GLB import through the existing licensed asset catalog
-- Grid-snapping options, gizmos, multi-selection, undo/redo
-- Physics/collision plugins and versioned behavior graphs
-- End-to-end production deployment and browser GPU acceptance evidence
+[查看手机俯视图](images/gameforge-scene-map-mobile.png)
+
+## 关卡规则
+
+| 对象角色 | 行为 |
+| --- | --- |
+| 出生点 | 每关一个，标记球心的初始 X、Z。球半径为 0.37，贴地运动。 |
+| 障碍物 | 阻挡球体。旋转和非等比缩放参与碰撞，架空障碍物下方可以通过。 |
+| 晶体 | 在地面触发区内收集。全部收集后解锁传送门。 |
+| 陷阱 | 触碰后回到起点，不能与出生点重叠。 |
+| 终点 | 玩家抵达发光圆环内，且完成收集任务后通关。 |
+| 装饰 | 仅用于布景，允许穿过。 |
+
+默认关卡需要一个终点。希望自由探索时，删除终点和晶体，勾选「自由探索」。移动范围为 X、Z 各 −50 到 50。关卡为固定高度的地面运动，支持方块、球体与圆柱体，最多 80 个物体。没有跳跃、重力模拟、任意脚本或外部模型加载。出生点、终点和晶体按其在地面的投影触发。屏幕边缘箭头指向最近的未收集晶体或已解锁终点，不负责绕障寻路。
+
+**构建检查**　编辑器、服务器和导出游戏使用同一个碰撞函数。构建时在 X/Z 平面按 0.25 单位划格，以出生点为起点检查晶体和终点。先按半个网格对角线放大角色做保守检查，再对不确定的路线缩小角色并允许斜向连接。两次都找不到路时拒绝构建。仅第二次通过时提示通道狭窄，建议实际试玩。检查只覆盖静态可达性，不能保证关卡有趣、难度合适或操作舒适。
+
+## 文件、恢复和隔离
+
+- 项目使用 `scene3d.json` 保存关卡。可随时「导出 JSON」留存草稿。导入时选择不超过 64,000 字节的关卡文件。ZIP 需先解压，再导入其中的 `scene3d.json`。导入只写入当前编辑缓冲区。结构、有限数值、颜色、唯一标识和字段均经过校验。
+- 新版 ZIP 包含 `index.html`、`scene3d.json`、`manifest.json`、使用说明与 Three.js 许可证。快照及 HTML 有独立摘要。早期只有 HTML 的版本仍可下载，无法通过版本列表恢复编辑数据。
+- 保存和构建都对照读入时的文件修订号。若另一个标签页已保存，服务返回 409。先导出自己的 JSON，再决定如何合并。2D Forge 验收期间允许保存独立的 3D 草稿，替换游戏预览的动作返回 423。
+- 构建先准备预览、场景和清单，在 `output/.publishing` 保留旧文件和新旧摘要，最后切换 `output/latest.json`。保存和发布共用 SQLite 写锁。进程退出后锁自动释放。下次打开项目时，若构建在切换前中断，恢复旧文件。若切换已完成，保留新版并补记结果。停机后独立修改的关卡继续作为草稿保留。备份损坏或其他输出被改动时，恢复会停止，旧版可按具体构建 ID 下载。请保留现场并从备份核对，避免直接删除恢复目录。此机制不能替代断电备份。
+- 更早版本的服务若留下 `scene3d.lock`，新版仍会拒绝并发写入。应先关闭使用该项目的旧进程并备份项目，确认没有写入者后再移走孤立的锁文件。新服务不再创建它。
+- 旧请求响应晚到时保留后续修改。隐藏 3D 面板时释放视口，回到面板后保留内存中的场景。WebGL 暂时丢失时暂停，清空输入，恢复后继续本局。无法初始化时仍可编辑属性、保存或导出 JSON。
+- 试玩和预览使用仅含 `allow-scripts` 的隔离 iframe。编辑页面校验消息来源。公共试玩只返回固定关卡，项目读写、历史版本和下载受项目凭证保护。3D 静态关卡不运行用户脚本，2D Forge 的生产验收仍需要隔离容器。
+
+## 实现依据与验证
+
+[Three.js 的 WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html) 使用 WebGL 2。[资源清理指南](https://threejs.org/manual/pages/cleanup.html)说明了几何体、材质和纹理的释放要求。场景改动时复用基础网格和材质，空闲编辑器按需绘制，窗口变化时按[响应式渲染指南](https://threejs.org/manual/pages/responsive.html)同步相机与渲染尺寸。
+
+[定步长物理更新](https://threejs.org/manual/pages/physics.html)与[定向包围盒](https://threejs.org/docs/pages/OBB.html)用于设计运动和碰撞。这里额外计算了圆柱和椭球表面的最近点。编辑拾取使用[射线检测](https://threejs.org/manual/pages/picking.html)。手势被浏览器[取消](https://developer.mozilla.org/en-US/docs/Web/API/Element/pointercancel_event)时撤销未完成的拖动。
+
+俯视图使用[正交相机](https://threejs.org/docs/pages/OrthographicCamera.html)，改变物体高度不会影响其在地图中的地面位置。路线使用[广度优先搜索](https://www.redblobgames.com/pathfinding/a-star/introduction.html)记录前驱，只在请求地图路径时分配前驱数组。
+
+离线制品用[导入映射](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap)让两个 Three.js 引用共享一份 core。程序初始化时校验仓库内的三个固定文件。浏览器测试使用 [WEBGL_lose_context](https://developer.mozilla.org/en-US/docs/Web/API/WEBGL_lose_context) 触发并验证[图形上下文恢复](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/webglcontextrestored_event)。
+
+| 命令 | 验证范围 |
+| --- | --- |
+| `npm run test:3d` | 关卡校验、存档、API、可达性、碰撞、撤销、真实 Chromium 编辑、试玩、历史恢复与离线运行 |
+| `npm run test:scene-recovery` | 在已完成生产构建的独立目录运行，实测六个中断点，重启验证项目、场景、预览、历史和下载 |
+| `npm run test:all` | 另含生产构建、隔离临时服务重启、实际下载、ZIP 一致性和无镜像拒绝 |
+| `npm run test:all -- --stress` | 需要本地固定摘要镜像，覆盖生产审批、容器隔离、100 次项目重启和 100 次 Forge 中断接管 |
+
+完整记录见[本地验收](local-delivery.md)。

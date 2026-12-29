@@ -4,13 +4,20 @@
 // All magic numbers, defaults, and config constants live here.
 // Import from this file instead of hardcoding values.
 
+import gamePolicy from './security/game-policy.json';
+
 export const CONFIG = {
   sandbox: {
-    maxHtmlBytes: 1_000_000,
-    maxProtocolBytes: 500_000,
+    maxHtmlBytes: gamePolicy.maxHtmlBytes,
+    maxProtocolBytes: gamePolicy.maxProtocolBytes,
+    maxFailureImageBytes: gamePolicy.maxFailureImageBytes,
     maxConcurrent: 2,
     maxQueued: 12,
     timeoutMs: 40_000,
+    queueTimeoutMs: 90_000,
+    slotPollMs: 180,
+    cleanupTimeoutMs: 4000,
+    cleanupGraceMs: 1500,
   },
   forge: {
     templates: ['snake', 'breakout', '2048', 'tetris'] as const,
@@ -21,6 +28,14 @@ export const CONFIG = {
     maxReportBytes: 2_000_000,
     maxDesignBytes: 64_000,
     maxConcurrent: 3,
+    leaseMs: 30_000,
+    heartbeatMs: 10_000,
+    recoverMs: 1_500,
+    maxTakeovers: 8,
+    maxCheckpointBytes: 48_000,
+    maxSourceBytes: 120_000,
+    commandRetentionMs: 24 * 60 * 60_000,
+    sqliteBusyMs: 4000,
     modelTimeoutMs: 60_000,
   },
   // ── Agent loop ──

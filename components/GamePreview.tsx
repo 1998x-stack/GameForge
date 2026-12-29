@@ -1,242 +1,86 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { Maximize2, Minimize2, RefreshCw, Gamepad2, Loader2, Globe, Upload, Key, Download, Package } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Gamepad2, Globe, Loader2, Package, Upload } from 'lucide-react';
 import type { GameError } from '@/components/ErrorConsole';
+import { gameInfo, type Genre } from './GameArt';
+import { useLanguage } from './Language';
+import GameFrame from './GameFrame';
 
 interface Props {
   sessionId: string;
   buildSerial: number;
   gameUrl: string | null;
+  genre?: Genre;
   onError: (err: GameError) => void;
   isBuilding: boolean;
   githubRepoUrl?: string | null;
   onPushToGitHub?: () => void;
   isPushing?: boolean;
   hasGithubToken: boolean;
-  onOpenSettings?: () => void;
+  onLatest: () => void;
+  onForge: () => void;
 }
 
-export default function GamePreview({ sessionId, buildSerial, gameUrl, onError, isBuilding, githubRepoUrl, onPushToGitHub, isPushing, hasGithubToken, onOpenSettings }: Props) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [latestBuild, setLatestBuild] = useState<{
-    buildId: string; engine: string; offline: boolean;
-  } | null>(null);
+type Latest = { buildId: string; engine: string; offline: boolean };
+
+export default function GamePreview({ sessionId, buildSerial, gameUrl, genre, onError, isBuilding,
+  githubRepoUrl, onPushToGitHub, isPushing, hasGithubToken, onLatest, onForge }: Props) {
+  const t = useLanguage();
+  const [latest, setLatest] = useState<Latest | null>();
+  const pinned = gameUrl && new URL(gameUrl, window.location.origin).searchParams.get('build');
+  const id = pinned || latest?.buildId;
+  const url = id ? '/api/preview/' + sessionId + '?build=' + id : gameUrl;
+  const current = !!id && latest?.buildId === id;
+  const base = '/api/builds/' + sessionId + '/' + id + '/download?format=';
+  const button = 'flex items-center gap-1.5 rounded-lg border border-white/15 hover:bg-white/10 px-3 py-2 text-sm';
   useEffect(() => {
-    if (!sessionId || !gameUrl) { setLatestBuild(null); return; }
-    let cancelled = false;
-    fetch('/api/builds/' + sessionId, { cache: 'no-store' })
+    if (!gameUrl) return;
+    const controller = new AbortController();
+    setLatest(undefined);
+    fetch('/api/builds/' + sessionId, { cache: 'no-store', signal: controller.signal })
       .then(async res => {
-        if (!res.ok) throw new Error('Build information unavailable');
-        return res.json() as Promise<{ latest?: { buildId: string; engine: string; offline: boolean } }>;
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!controller.signal.aborted) setLatest(data.latest ?? null);
       })
-      .then(data => { if (!cancelled) setLatestBuild(data.latest ?? null); })
-      .catch(() => { if (!cancelled) setLatestBuild(null); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!controller.signal.aborted) setLatest(null); });
+    return () => controller.abort();
   }, [sessionId, gameUrl, buildSerial]);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const loadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Listen for postMessage from iframe
-  useEffect(() => {
-    const handler = (event: MessageEvent) => {
-      // Only accept messages from the game preview iframe
-      if (event.source !== iframeRef.current?.contentWindow) return;
-      if (!event.data || typeof event.data !== 'object') return;
-      const { type, message, source, lineno, colno } = event.data;
-
-      if (type === 'game-ready') {
-        setLoaded(true);
-      } else if (type === 'game-error') {
-        onError({ message: message || 'Unknown error', source, lineno, colno });
-      }
-    };
-
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
-  }, [onError]);
-
-  // Reset loaded when game URL changes
-  useEffect(() => {
-    setLoaded(false);
-    if (loadTimerRef.current) clearTimeout(loadTimerRef.current);
-    return () => {
-      if (loadTimerRef.current) clearTimeout(loadTimerRef.current);
-    };
-  }, [gameUrl]);
-
-  const handleRefresh = useCallback(() => {
-    if (iframeRef.current) {
-      iframeRef.current.src = iframeRef.current.src;
-    }
-    setLoaded(false);
-  }, []);
-
-  const handleFullscreen = useCallback(() => {
-    if (!containerRef.current) return;
-
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch(() => {});
-      setFullscreen(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setFullscreen(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const onFSChange = () => setFullscreen(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', onFSChange);
-    return () => document.removeEventListener('fullscreenchange', onFSChange);
-  }, []);
-
-  return (
-    <div
-      ref={containerRef}
-      className="relative flex flex-col h-full bg-panel-bg-deep"
-    >
-      {/* Toolbar */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-panel-border bg-panel-bg/80 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="text-xs text-panel-muted font-medium">Game Preview</span>
-        </div>
-        <div className="flex items-center gap-1">
-          {latestBuild && (
-            <>
-              <a href={'/api/builds/' + sessionId + '/' + latestBuild.buildId + '/download?format=html'}
-                download={'ai-game-' + latestBuild.buildId + '.html'}
-                className="flex items-center gap-1 px-2 py-1.5 text-xs text-sky-300 border border-sky-500/30 bg-sky-500/10 rounded hover:bg-sky-500/20"
-                title={latestBuild.offline ? 'Download standalone offline game HTML' : 'Download built HTML; external resources may require network'}
-                aria-label="Download game HTML">
-                <Download className="w-3 h-3" />HTML
-              </a>
-              <a href={'/api/builds/' + sessionId + '/' + latestBuild.buildId + '/download?format=zip'}
-                download={'ai-game-' + latestBuild.buildId + '.zip'}
-                className="flex items-center gap-1 px-2 py-1.5 text-xs text-sky-300 border border-sky-500/30 bg-sky-500/10 rounded hover:bg-sky-500/20"
-                title="Download game ZIP with manifest and runtime assets"
-                aria-label="Download game ZIP">
-                <Package className="w-3 h-3" />ZIP
-              </a>
-            </>
-          )}
-          {githubRepoUrl ? (
-            <a
-              href={githubRepoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 px-2 py-1.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded hover:bg-emerald-500/20 transition-colors"
-              title="Open GitHub Pages"
-            >
-              <Globe className="w-3 h-3" />
-              <span>Live</span>
-            </a>
-          ) : hasGithubToken ? (
-            <button
-              onClick={onPushToGitHub}
-              disabled={!gameUrl || isBuilding || isPushing}
-              className="flex items-center gap-1 px-2 py-1.5 text-xs text-panel-muted hover:text-panel-text bg-panel-surface border border-panel-border rounded hover:bg-panel-surface/80 disabled:opacity-30 transition-colors"
-              title="Push to GitHub Pages"
-              aria-label="Push to GitHub"
-            >
-              {isPushing ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Upload className="w-3 h-3" />
-              )}
-              <span>{isPushing ? 'Pushing...' : 'Publish'}</span>
-            </button>
-          ) : (
-            <button
-              onClick={onOpenSettings}
-              className="flex items-center gap-1 px-2 py-1.5 text-xs text-amber-400/70 bg-amber-500/5 border border-amber-500/15 rounded hover:bg-amber-500/10 hover:text-amber-400 transition-colors"
-              title="Configure a GitHub token in Settings to publish"
-              aria-label="GitHub token required"
-            >
-              <Key className="w-3 h-3" />
-              <span>Setup Token</span>
-            </button>
-          )}
-          <button
-            onClick={handleRefresh}
-            disabled={!gameUrl}
-            className="p-1.5 text-panel-muted hover:text-panel-text hover:bg-white/5 rounded transition-colors disabled:opacity-30"
-            title="Refresh game"
-            aria-label="Refresh game"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleFullscreen}
-            disabled={!gameUrl}
-            className="p-1.5 text-panel-muted hover:text-panel-text hover:bg-white/5 rounded transition-colors disabled:opacity-30"
-            title={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          >
-            {fullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Content area */}
-      <div className="flex-1 relative">
-        {gameUrl ? (
-          <>
-            {/* Iframe */}
-            <iframe
-              ref={iframeRef}
-              src={gameUrl}
-              sandbox="allow-scripts"
-              className="absolute inset-0 w-full h-full border-0 bg-panel-bg-deep"
-              title="Game Preview"
-              onLoad={() => {
-                // If the iframe loads but doesn't send game-ready, mark as loaded
-                if (loadTimerRef.current) clearTimeout(loadTimerRef.current);
-                const iframe = iframeRef.current;
-                loadTimerRef.current = setTimeout(() => {
-                  if (iframe === iframeRef.current) setLoaded(true);
-                }, 1000);
-              }}
-            />
-
-            {/* Building overlay */}
-            {isBuilding && (
-              <div className="absolute inset-0 bg-panel-bg-deep/90 flex flex-col items-center justify-center gap-3 backdrop-blur-sm">
-                <div className="relative">
-                  <div className="absolute inset-0 rounded-full bg-panel-accent/20 blur-xl animate-pulse" />
-                  <Loader2 className="w-10 h-10 text-panel-accent animate-spin relative" />
-                </div>
-                <p className="text-sm text-panel-muted animate-pulse">Building your game...</p>
-              </div>
-            )}
-
-            {/* Loading overlay (shown until iframe signals ready) */}
-            {!isBuilding && !loaded && (
-              <div className="absolute inset-0 bg-panel-bg-deep/80 flex flex-col items-center justify-center gap-3 animate-fade-in-up">
-                <div className="w-8 h-8 border-2 border-panel-muted/30 border-t-panel-muted rounded-full animate-spin" />
-                <p className="text-xs text-panel-muted">Loading game...</p>
-              </div>
-            )}
-          </>
-        ) : (
-          /* Empty state */
-          <div className="flex flex-col items-center justify-center h-full px-8 text-center">
-            <div className="w-20 h-20 rounded-2xl bg-panel-surface border border-panel-border flex items-center justify-center mb-5">
-              <Gamepad2 className="w-10 h-10 text-panel-muted" />
-            </div>
-            <p className="text-sm text-panel-text mb-1">Your game will appear here</p>
-            <p className="text-xs text-panel-muted max-w-[240px]">
-              Start a conversation to generate a game
-            </p>
-          </div>
-        )}
+  if (!url) return <div className="flex flex-col items-center justify-center gap-4 flex-1 text-center p-6">
+    <Gamepad2 className="text-rose-300" size={42}/>
+    <h2 className="text-xl font-semibold">{t('Your game will appear here', '在这里试玩你的游戏')}</h2>
+    <p className="text-sm text-slate-300">{isBuilding ? t('Your game is being built.', '游戏正在构建中。') :
+      t('Load a design and verify your first build in Forge.', '前往工作台载入设计并验证第一版游戏。')}</p>
+    <button className={button} onClick={onForge}>{t('Open Forge', '前往工作台')} →</button>
+  </div>;
+  const three = current && latest?.engine === 'threejs';
+  return <section className="flex flex-col flex-1 min-h-0">
+    <div className="flex flex-wrap gap-2 justify-between items-center border-b border-white/10 bg-[#1b1b25] px-3 py-2">
+      <span className="text-sm text-slate-300 font-mono">{id?.slice(0, 8) || t('Preview', '预览')}
+        {isBuilding && <Loader2 className="inline ml-2 animate-spin" size={14}/>}
+      </span>
+      <div className="flex flex-wrap items-center gap-2 text-emerald-200">
+        {pinned && latest && !current && <button onClick={onLatest} className={button}>
+          {t('Play latest', '试玩最新版')} · {latest.buildId.slice(0, 8)}
+        </button>}
+        {id && <>
+          <a href={base + 'html'} download className={button} aria-label={t('Download game HTML', '下载游戏 HTML')}>
+            <Download size={14}/> HTML
+          </a>
+          <a href={base + 'zip'} download className={button} aria-label={t('Download game ZIP', '下载游戏 ZIP')}>
+            <Package size={14}/> ZIP
+          </a>
+        </>}
+        {githubRepoUrl ? <a href={githubRepoUrl} rel="noopener noreferrer" target="_blank" className={button}>
+          <Globe size={14}/> GitHub
+        </a> : current && hasGithubToken && <button className={button} onClick={onPushToGitHub}
+          disabled={isBuilding || isPushing}><Upload size={14}/>{t('Publish', '发布')}</button>}
       </div>
     </div>
-  );
+    {(pinned || latest !== undefined) ? <GameFrame key={buildSerial} url={url} title="Game Preview" onError={onError}
+      hint={three ? t('Use the on-screen arrows, arrow keys or WASD to move', '触屏箭头、方向键或 WASD 移动') : genre && gameInfo(genre, t).hint}/>
+      : <div className="grid flex-1 place-items-center"><Loader2 className="animate-spin"/></div>}
+  </section>;
 }

@@ -1,7 +1,8 @@
 FROM mcr.microsoft.com/playwright:v1.60.0-noble
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY sandbox/package.json sandbox/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY lib/security/game-policy.json /app/lib/security/game-policy.json
 COPY sandbox/worker.cjs /app/sandbox/worker.cjs
 RUN chmod -R a+rX /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

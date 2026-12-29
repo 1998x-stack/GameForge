@@ -3,6 +3,7 @@ import { CONFIG } from '@/lib/config';
 import { validateWorkspacePath } from '@/lib/security/validation';
 import path from 'path';
 import crypto from 'crypto';
+import { currentStore, fenced, projectKey } from './job-store';
 
 export type LoopPhase =
   | 'planning' | 'generating' | 'building' | 'testing'
@@ -12,6 +13,13 @@ export type LoopPhase =
 export interface LoopEvent { at: string; phase: LoopPhase; detail: string }
 export interface LoopState {
   schemaVersion: 1;
+  revision?: number;
+  takeovers?: number;
+  runner?: string;
+  initialInputsSha?: string;
+  acceptedBuildId?: string;
+  previousBuildId?: string | null;
+  staged?: boolean;
   id: string;
   phase: LoopPhase;
   goal: string;
@@ -44,6 +52,11 @@ const phases = new Set<LoopPhase>([
   'awaiting-approval','accepted','needs-human','cancelled',
 ]);
 const DIR = 'output/agent-loop';
+function validTests(tests: unknown) {
+  return tests === undefined || (Array.isArray(tests) && tests.length <= CONFIG.forge.maxSteps &&
+    tests.every(test => test && CONFIG.validation.uuidPattern.test(test.reportId) &&
+      CONFIG.validation.uuidPattern.test(test.buildId) && ['passed','failed','incomplete'].includes(test.status)));
+}
 export const sha256 = (value: string) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 export function loopPaths(root: string) {
   return {
@@ -71,14 +84,24 @@ function atomicWrite(target: string, content: string) {
 }
 export function loadLoopState(root: string): LoopState | null {
   const file = loopPaths(root).state;
-  if (!fs.existsSync(file)) return null;
-  if (fs.statSync(file).size > 32_000) throw new Error('Loop state exceeds 32 KB');
-  const value: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const checkpoint = currentStore()?.checkpoint(projectKey(root));
+  if (!checkpoint && !fs.existsSync(file)) return null;
+  if (!checkpoint && fs.statSync(file).size > CONFIG.forge.maxCheckpointBytes) throw new Error('Oversized loop checkpoint');
+  const value: unknown = JSON.parse(checkpoint ?? fs.readFileSync(file, 'utf8'));
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Invalid loop checkpoint');
   }
   const state = value as LoopState;
-  if (state.schemaVersion !== 1 || !/^[0-9a-f-]{36}$/i.test(state.id) ||
+  if (state.schemaVersion !== 1 || !CONFIG.validation.uuidPattern.test(state.id) ||
+      typeof state.goal !== 'string' || state.goal.length > 2000 ||
+      (state.lastFailure !== undefined && typeof state.lastFailure !== 'string') ||
+      (state.staged !== undefined && typeof state.staged !== 'boolean') ||
+      !validTests(state.tests) ||
+      (state.revision !== undefined && (!Number.isSafeInteger(state.revision) || state.revision < 0)) ||
+      (state.takeovers !== undefined && (!Number.isSafeInteger(state.takeovers) || state.takeovers < 0)) ||
+      [state.buildId, state.reportId, state.acceptedBuildId, state.previousBuildId].some(
+        id => id != null && !CONFIG.validation.uuidPattern.test(id)) ||
+      (state.verifyOnly === true && (state.modelCalls !== 0 || state.maxModelCalls !== 0)) ||
       !phases.has(state.phase) ||
       (state.verifyOnly !== undefined && typeof state.verifyOnly !== 'boolean') ||
       !Number.isSafeInteger(state.maxAttempts) || state.maxAttempts < 1 || state.maxAttempts > 3 ||
@@ -94,20 +117,43 @@ export function loadLoopState(root: string): LoopState | null {
       !Number.isSafeInteger(state.tokenBudget) || state.tokensUsed > state.tokenBudget || state.tokenBudget > 20000 || state.tokenBudget < 1000 ||
       !/^[a-f0-9]{64}$/.test(state.baselineSha) ||
       !/^[a-f0-9]{64}$/.test(state.activeSha) ||
-      !Array.isArray(state.events) || state.events.length > 40) {
+      !Array.isArray(state.events) || state.events.length > 40 ||
+      state.events.some(event => !event || !phases.has(event.phase) || typeof event.detail !== 'string' ||
+        typeof event.at !== 'string' || !Number.isFinite(Date.parse(event.at)))) {
     throw new Error('Malformed loop checkpoint');
   }
+  state.revision ??= 0;
+  if (state.phase === 'accepted' && state.buildId) state.acceptedBuildId = state.buildId;
   return state;
 }
 export function saveLoopState(root: string, state: LoopState) {
-  atomicWrite(loopPaths(root).state, JSON.stringify(state, null, 2) + '\n');
+  return fenced(root, () => {
+    const key = projectKey(root);
+    const db = currentStore();
+    const stored = db?.checkpoint(key);
+    if (stored) {
+      const current = JSON.parse(stored) as LoopState;
+      if (current.id === state.id ? current.revision !== state.revision :
+          (!isTerminal(current.phase) || state.revision !== undefined)) {
+        throw new Error('Stale checkpoint');
+      }
+    }
+    const next = { ...state, revision: (state.revision ?? 0) + 1 };
+    const raw = JSON.stringify(next, null, 2) + '\n';
+    if (Buffer.byteLength(raw) > CONFIG.forge.maxCheckpointBytes) throw new Error('Oversized loop checkpoint');
+    // Managed jobs use SQLite as the source of truth. Keep a readable projection for
+    // local tooling and for migration of older file-only projects.
+    if (db && stored !== undefined) db.save(key, next, raw);
+    atomicWrite(loopPaths(root).state, raw);
+    state.revision = next.revision;
+  });
 }
 export function saveLoopBaseline(root: string, content: string) {
   atomicWrite(loopPaths(root).backup, content);
 }
 export function writeLoopSource(root: string, content: string) {
   // Only the exact game source file is written by the loop. No arbitrary paths.
-  if (Buffer.byteLength(content, 'utf8') > 120_000) throw new Error('Generated source exceeds 120 KB');
+  if (Buffer.byteLength(content, 'utf8') > CONFIG.forge.maxSourceBytes) throw new Error('Generated source exceeds 120 KB');
   const file = loopPaths(root).source;
   if (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink()) {
     throw new Error('Game source symlinks are not allowed');
@@ -120,7 +166,7 @@ export function readLoopSource(root: string): string {
     throw new Error('Game source symlinks are not allowed');
   }
   if (!fs.existsSync(file)) return '';
-  if (fs.statSync(file).size > 120_000) throw new Error('Game source exceeds 120 KB');
+  if (fs.statSync(file).size > CONFIG.forge.maxSourceBytes) throw new Error('Game source exceeds 120 KB');
   return fs.readFileSync(file, 'utf8');
 }
 export function isTerminal(phase: LoopPhase): boolean {
@@ -149,9 +195,10 @@ export function recentRuns(root: string): RunSummary[] {
       try {
         const file = validateWorkspacePath(DIR + '/runs/' + name, root, true);
         const stat = fs.lstatSync(file);
-        if (!stat.isFile() || stat.size > 32000) return [];
+        if (!stat.isFile() || stat.size > CONFIG.forge.maxCheckpointBytes) return [];
         const { id, phase, goal, createdAt, buildId, tests } = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (!isTerminal(phase) || typeof goal !== 'string' || !CONFIG.validation.uuidPattern.test(id)) return [];
+        if (!isTerminal(phase) || typeof goal !== 'string' || !CONFIG.validation.uuidPattern.test(id) ||
+            !validTests(tests) || !Number.isFinite(Date.parse(createdAt))) return [];
         return [{ id, phase, goal, createdAt, buildId, tests }];
       } catch { return []; }
     });

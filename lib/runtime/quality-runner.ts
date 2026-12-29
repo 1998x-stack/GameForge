@@ -1,3 +1,4 @@
+import gamePolicy from '@/lib/security/game-policy.json';
 import fs from 'fs';
 import { CONFIG } from '@/lib/config';
 import path from 'path';
@@ -107,6 +108,7 @@ export interface RunGameQualityInput {
   html: string;
   contract: GameTestContract;
   captureFailures?: boolean;
+  signal?: AbortSignal;
 }
 
 export async function runGameQuality(input: RunGameQualityInput): Promise<{
@@ -115,6 +117,7 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
   text: string;
 }> {
   const { workspaceRoot, contract, html } = input;
+  input.signal?.throwIfAborted();
   const runId = crypto.randomUUID();
   const start = Date.now();
   const startedAt = new Date(start).toISOString();
@@ -125,16 +128,23 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
   // Independent pages and fresh seeded scripts prevent state bleeding
   // between scenarios. Only deterministic JSON action plans are accepted.
   for (const scenario of contract.scenarios) {
+    input.signal?.throwIfAborted();
     const trace: ActionTrace[] = [];
     const errors: string[] = [];
     const result: ScenarioResult = {
       id: scenario.id, status: 'incomplete', checks: [], trace, pageErrors: errors,
     };
     let leaseId: string | null = null;
+    const abort = () => {
+      if (leaseId) pool.release(leaseId);
+      leaseId = null;
+    };
     try {
       if (Date.now() > deadline) throw new Error('Playtest deadline exceeded');
       const lease = await pool.acquire();
       leaseId = lease.id;
+      input.signal?.addEventListener('abort', abort, { once: true });
+      input.signal?.throwIfAborted();
       const page = lease.page;
       page.setDefaultTimeout(5_000);
       page.on('pageerror', (error) => {
@@ -155,7 +165,7 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
           entryServed = true;
           return route.fulfill({
             status: 200, contentType: 'text/html; charset=utf-8',
-            headers: { 'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:" },
+            headers: { 'Content-Security-Policy': gamePolicy.contentSecurityPolicy },
             body: injectSeed(html, contract.seed),
           });
         }
@@ -166,6 +176,7 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
       await page.waitForTimeout(100);
       const before = await readGameState(page);
       for (const [index, action] of scenario.actions.entries()) {
+        input.signal?.throwIfAborted();
         if (Date.now() > deadline) throw new Error('Playtest deadline exceeded');
         await applyAction(page, action);
         const state = await readGameState(page);
@@ -191,11 +202,13 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
       result.failure = (error instanceof Error ? error.message : String(error)).slice(0, 400);
       result.status = 'incomplete';
     } finally {
+      input.signal?.removeEventListener('abort', abort);
       if (leaseId) pool.release(leaseId);
     }
     scenarios.push(result);
   }
 
+  input.signal?.throwIfAborted();
   const report: QualityReport = {
     schemaVersion: 1, runId, contractName: contract.name,
     contractSha256: sha(JSON.stringify(contract)), gameSha256: sha(html),

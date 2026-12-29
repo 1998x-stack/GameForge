@@ -62,11 +62,102 @@ describe('3D scene API', () => {
     expect(built.status).toBe(200);
     const payload = await built.json();
     expect(payload.previewUrl).toContain('/api/preview/' + sessionId);
+    expect(payload.previewUrl).toContain('?build=' + payload.buildId);
     expect(payload.buildId).toMatch(/^[a-f0-9-]{36}$/);
     const builtHtml = fs.readFileSync(path.join(root, 'output/index.html'), 'utf8');
     expect(builtHtml).toContain('data:text/javascript;base64,');
     expect(builtHtml).not.toContain('https://cdn.jsdelivr.net');
     expect(fs.existsSync(path.join(root, 'output/builds', payload.buildId, 'game.zip'))).toBe(true);
+  });
+  it('rejects blocked starts without losing the saved scene or replacing a valid preview', async () => {
+    const root = workspace();
+    const read = async () => (await GET(request('GET'), context)).json();
+    const build = (data: unknown) => POST(request('POST', data, 'http://localhost:3000'), context);
+    expect((await build(await read())).status).toBe(200);
+    const first = await read();
+    const latest = path.join(root, 'output/latest.json');
+    const last = fs.readFileSync(latest, 'utf8');
+    const invalid = structuredClone(first);
+    invalid.scene.objects[2].position[0] = -6;
+    const refused = await build(invalid);
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).issues[0]).toMatchObject({ code: 'blocked-start', id: 'obstacle_1' });
+    expect(await read()).toEqual(first);
+    expect(fs.readFileSync(latest, 'utf8')).toBe(last);
+    const index = path.join(root, 'output/index.html');
+    fs.renameSync(index, index + '.bak');
+    fs.mkdirSync(index);
+    const next = structuredClone(first);
+    next.scene.title = 'Do not publish';
+    expect((await build(next)).ok).toBe(false);
+    expect(await read()).toEqual(first);
+    expect(fs.readFileSync(latest, 'utf8')).toBe(last);
+  });
+  it('rolls back the scene, output and archives if the last rename fails', async () => {
+    const root = workspace();
+    const read = async () => (await GET(request('GET'), context)).json();
+    const build = (data: unknown) => POST(request('POST', data, 'http://localhost:3000'), context);
+    const first = await (await build(await read())).json();
+    const builds = path.join(root, 'output/builds');
+    const files = ['scene3d.json', 'output/index.html', 'output/build-manifest.json', 'output/latest.json'];
+    const snapshot = () => files.map(file => fs.readFileSync(path.join(root, file)));
+    const before = snapshot();
+    const edited = await read();
+    edited.scene.title = 'Interrupted publication';
+    const rename = fs.renameSync;
+    const pointer = path.join(fs.realpathSync(root), 'output/latest.json');
+    const failure = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (to === pointer) throw new Error('Injected I/O failure');
+      rename(from, to);
+    });
+    try { expect((await build(edited)).ok).toBe(false); }
+    finally { failure.mockRestore(); }
+    expect(snapshot().every((bytes, i) => bytes.equals(before[i]))).toBe(true);
+    expect(fs.readdirSync(builds)).toEqual([first.buildId]);
+    expect(fs.readdirSync(path.join(root, 'output')).some(file => file.startsWith('.publish-'))).toBe(false);
+    expect((await build(edited)).ok).toBe(true);
+  });
+  it('recalls an immutable editable version and detects changed snapshots with no write side effects', async () => {
+    const root = workspace();
+    const get = (suffix = '') => GET(new Request(request('GET').url + suffix), context);
+    const first = await (await get()).json();
+    const built = await (await POST(request('POST', first, 'http://localhost:3000'), context)).json();
+    const old = '?build=' + built.buildId;
+    const input = { scene: { ...first.scene, title: 'New draft' }, revision: built.revision };
+    expect((await PUT(request('PUT', input, 'http://localhost:3000'), context)).status).toBe(200);
+    expect((await (await get(old)).json()).scene).toEqual(first.scene);
+    expect((await (await get()).json()).scene.title).toBe('New draft');
+    expect((await (await get('?versions=1')).json()).versions[0].buildId).toBe(built.buildId);
+    expect((await get('?build=invalid')).status).toBe(400);
+    vi.mocked(hasSessionCapability).mockReturnValue(false);
+    expect((await get(old)).status).toBe(403);
+    vi.mocked(hasSessionCapability).mockReturnValue(true);
+    fs.writeFileSync(path.join(root, 'output/builds', built.buildId, 'scene3d.json'), JSON.stringify(input.scene));
+    expect((await get(old)).status).toBe(404);
+    expect((await (await get('?versions=1')).json()).versions).toEqual([]);
+  });
+  it('reuses a checked build for repeat export but rebuilds when a download is damaged', async () => {
+    const root = workspace();
+    const build = async () => {
+      const input = await (await GET(request('GET'), context)).json();
+      return (await POST(request('POST', input, 'http://localhost:3000'), context)).json();
+    };
+    const first = await build();
+    expect(await build()).toMatchObject({ buildId: first.buildId, reused: true });
+    const versions = path.join(root, 'output/builds');
+    expect(fs.readdirSync(versions)).toHaveLength(1);
+    fs.writeFileSync(path.join(versions, first.buildId, 'game.zip'), 'damaged');
+    const fixed = await build();
+    expect(fixed.reused).toBe(false);
+    expect(fixed.buildId).not.toBe(first.buildId);
+    expect(fs.readdirSync(versions)).toHaveLength(2);
+  });
+  it('bounds actual UTF-8 request bytes before JSON parsing, even without Content-Length', async () => {
+    const root = workspace();
+    const response = await PUT(request('PUT', { padding: '水'.repeat(40000) }, 'http://localhost:3000'), context);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/too large/);
+    expect(fs.existsSync(path.join(root, 'scene3d.json'))).toBe(false);
   });
   it('blocks an executable property from reaching the generated HTML', async () => {
     const root = workspace();

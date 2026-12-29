@@ -2,6 +2,7 @@
 // Runs only inside isolated container. Input: /input/job.json (readonly).
 // Output: a single bounded JSON object on stdout. No source/workspace mounts.
 const fs = require('node:fs');
+const policy = require('../lib/security/game-policy.json');
 const crypto = require('node:crypto');
 const { chromium } = require('playwright');
 
@@ -120,13 +121,14 @@ async function main() {
   if (raw.length > 1_150_000) throw Error('Input exceeds 1.15 MB');
   const job = JSON.parse(raw.toString('utf8'));
   if (job.schemaVersion !== 1 || typeof job.html !== 'string' ||
-      Buffer.byteLength(job.html) > 1_000_000) throw Error('Invalid game input');
+      Buffer.byteLength(job.html) > policy.maxHtmlBytes) throw Error('Invalid game input');
   const contract = job.contract;
   validateContract(contract);
   const startedAt = new Date().toISOString(), start = Date.now();
   const deadline = start + 25_000;
   const browser = await chromium.launch({ headless: true, timeout: 8_000 });
   const scenarios = [];
+  const captures = [];
   try {
     for (const s of contract.scenarios) {
       const result = { id: s.id, status: 'incomplete', checks: [], trace: [], pageErrors: [] };
@@ -150,7 +152,7 @@ async function main() {
               route.request().resourceType() === 'document') {
             delivered = true;
             return route.fulfill({ status: 200, contentType: 'text/html',
-              headers: { 'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:" },
+              headers: { 'Content-Security-Policy': policy.contentSecurityPolicy },
               body: seedHtml(job.html, contract.seed) });
           }
           return route.abort('blockedbyclient');
@@ -171,6 +173,14 @@ async function main() {
         result.failure = String(error.message || error).slice(0, 400);
         result.status = 'incomplete';
       } finally {
+        if (page && (job.captureFailures || contract.captureScreenshots) && result.status !== 'passed' &&
+            captures.length < 2 && Date.now() < deadline) {
+          // A failed screenshot must never replace the original assertion failure.
+          const bytes = await page.screenshot({ type: 'jpeg', quality: 55, timeout: 1500 }).catch(() => null);
+          if (bytes && bytes.length <= policy.maxFailureImageBytes) {
+            captures.push({ scenario: s.id, jpeg: bytes.toString('base64') });
+          }
+        }
         await page?.close().catch(() => {});
       }
       scenarios.push(result);
@@ -182,7 +192,12 @@ async function main() {
     seed: contract.seed, startedAt, durationMs: Date.now() - start,
     status: aggregate(scenarios), scenarios,
   };
-  process.stdout.write(JSON.stringify({ protocol: 1, report }) + '\n');
+  let output = JSON.stringify({ protocol: 1, report, captures });
+  while (captures.length && Buffer.byteLength(output) >= policy.maxProtocolBytes) {
+    captures.pop();
+    output = JSON.stringify({ protocol: 1, report, captures });
+  }
+  process.stdout.write(output + '\n');
 }
 main().catch(err => {
   process.stderr.write(String(err.stack || err).slice(0, 1000) + '\n');

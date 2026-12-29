@@ -96,24 +96,29 @@ describe('downloadable game builds', () => {
     expect(readLatestBuild(dir)).toBeNull();
   });
 
-  it('produces a complete offline Three.js HTML with nested local module imports', () => {
+  it('embeds one pinned core shared by both offline Three.js imports', () => {
     const html = compileScene3DOffline(starterScene3D());
     expect(html).not.toContain('https://cdn.jsdelivr.net');
     expect(html).toContain('The MIT License');
     const outer = /import \* as THREE from "data:text\/javascript;base64,([^"]+)";/.exec(html);
     expect(outer).not.toBeNull();
     const moduleSource = Buffer.from(outer![1], 'base64').toString('utf8');
-    expect(moduleSource).toContain('data:text/javascript;base64,');
+    expect(moduleSource.match(/from"gameforge\/three-core"/g)).toHaveLength(2);
+    expect(html.match(/data:text\/javascript;base64,/g)).toHaveLength(2);
+    expect(Buffer.byteLength(html)).toBeLessThan(1_100_000);
     expect(moduleSource).not.toContain('./three.core.min.js');
     expect(moduleSource).toContain('WebGLRenderer');
-    const inner = /from"data:text\/javascript;base64,([^"]+)"/.exec(moduleSource);
+    const inner = /"gameforge\/three-core":"data:text\/javascript;base64,([^"]+)"/.exec(html);
     expect(inner).not.toBeNull();
     expect(Buffer.from(inner![1], 'base64').toString('utf8'))
       .toContain('SPDX-License-Identifier: MIT');
     const dir = root();
-    const artifact = storeBuildArtifact(dir, html, 'threejs');
+    const scene = JSON.stringify(starterScene3D());
+    const artifact = storeBuildArtifact(dir, html, 'threejs', crypto.randomUUID(), true, scene);
     expect(artifact.offline).toBe(true);
     expect(extractLocalZipEntries(readBuildDownload(dir, artifact.buildId, 'zip').content)
       .get('LICENSE-THREE.txt')?.toString()).toContain('The MIT License');
+    expect(extractLocalZipEntries(readBuildDownload(dir, artifact.buildId, 'zip').content)
+      .get('scene3d.json')?.toString()).toBe(scene);
   });
 });

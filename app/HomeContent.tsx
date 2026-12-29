@@ -1,26 +1,24 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import SettingsModal, { type AppSettings } from '@/components/SettingsModal';
+import SettingsModal, { loadSettings, type AppSettings } from '@/components/SettingsModal';
 import ErrorConsole, { type GameError } from '@/components/ErrorConsole';
 import ChatPanel, { type ChatMessage, type TodoUpdate } from '@/components/ChatPanel';
 import Projects from '@/components/Projects';
 import ForgePanel from '@/components/ForgePanel';
 import GamePreview from '@/components/GamePreview';
-import DesignCanvas from '@/components/DesignCanvas';
-import Scene3DEditor from '@/components/Scene3DEditor';
-import { Loader2 } from 'lucide-react';
+import { LanguageProvider, LanguageSwitch, useLanguage } from '@/components/Language';
+import type { Genre } from '@/components/GameArt';
+import { ArrowLeft, Box, Code2, Gamepad2, Hammer, Layers, Loader2, MessageSquare, Settings, X } from 'lucide-react';
 import { CONFIG } from '@/lib/config';
+import dynamic from 'next/dynamic';
+import styles from './Studio.module.css';
 
-const STORAGE_KEY = 'ai-game-settings';
-
-const defaultSettings: AppSettings = {
-  provider: 'DeepSeek',
-  apiKey: '',
-  model: CONFIG.providers.deepseek.defaultModel,
-  baseUrl: CONFIG.providers.deepseek.defaultBaseUrl,
-  githubToken: '',
-};
+const loading = () => <div className="h-full grid place-items-center"><Loader2 className="animate-spin"/></div>;
+const DesignCanvas = dynamic(() => import('@/components/DesignCanvas'), { loading });
+const Scene3DEditor = dynamic(() => import('@/components/Scene3DEditor'), { loading });
+const SourceEditor = dynamic(() => import('@/components/SourceEditor'), { loading });
+type View = 'forge' | 'preview' | 'source' | 'design' | 'scene3d';
 
 function parseTodoForRestore(content: string): Array<{ task: string; status: 'pending' | 'done'; verify?: string }> {
   const tasks: Array<{ task: string; status: 'pending' | 'done'; verify?: string }> = [];
@@ -37,6 +35,16 @@ function parseTodoForRestore(content: string): Array<{ task: string; status: 'pe
 }
 
 export default function HomeContent() {
+  return <LanguageProvider><Studio/></LanguageProvider>;
+}
+
+function Studio() {
+  const t = useLanguage();
+  const [genre, setGenre] = useState<Genre>();
+  const [visited, setVisited] = useState<Partial<Record<View, boolean>>>({});
+  const [dirty, setDirty] = useState(false);
+  const [showChat, setShowChat] = useState(false);
+  const [studioView, setStudioView] = useState<View>('preview');
   const [params] = useState(() => new URLSearchParams(window.location.search));
   const sessionId = params.get('session') ?? '';
   const [restoreError, setRestoreError] = useState('');
@@ -47,11 +55,9 @@ export default function HomeContent() {
   const [buildSerial, setBuildSerial] = useState(0);
   const [isGenerating, setIsGenerating] = useState(false);
   const [errors, setErrors] = useState<GameError[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [showSettings, setShowSettings] = useState(false);
-  const [leftWidth, setLeftWidth] = useState(40);
-  const [mobileView, setMobileView] = useState<'chat' | 'game'>('chat');
-  const [studioView, setStudioView] = useState<'preview' | 'design' | 'scene3d' | 'forge'>('preview');
+  const [leftWidth, setLeftWidth] = useState(32);
   const [restoringSession, setRestoringSession] = useState(!!sessionId);
   const [todoUpdate, setTodoUpdate] = useState<TodoUpdate | null>(null);
   const [githubRepoUrl, setGithubRepoUrl] = useState<string | null>(null);
@@ -76,9 +82,10 @@ export default function HomeContent() {
         if (controller.signal.aborted) return;
         setTitle(data.title);
         const view = params.get('view') || data.surface;
-        if (view === 'design' || view === 'scene3d' || view === 'forge') {
+        setGenre(data.genre);
+        if (view === 'design' || view === 'scene3d' || view === 'forge' || view === 'source') {
           setStudioView(view);
-          setMobileView('game');
+          setVisited({ [view]: true });
         }
         const loaded: ChatMessage[] = [];
         for (const msg of data.messages) {
@@ -97,6 +104,7 @@ export default function HomeContent() {
         }
         if (loaded.length > 0) {
           setMessages(loaded);
+          if (!data.gameUrl && view === 'preview') setShowChat(true);
         }
         if (data.gameUrl) {
           setGameUrl(data.gameUrl);
@@ -127,19 +135,6 @@ export default function HomeContent() {
     return () => controller.abort();
   }, [sessionId, params]);
 
-  // Load settings from localStorage on mount
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<AppSettings>;
-        setSettings((prev) => ({ ...prev, ...parsed }));
-      }
-    } catch {
-      setShowSettings(true);
-    }
-  }, []);
-
   // Keyboard shortcut
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -153,8 +148,9 @@ export default function HomeContent() {
   }, []);
 
   const handleSendMessage = useCallback(
-    async (content: string) => {
-      if (isGenerating) return;
+    async (content: string, publish = false) => {
+      if (activeRequestRef.current || isGenerating || running || dirty) return;
+      if (!settings.apiKey.trim()) { setShowSettings(true); return; }
 
       // Add user message
       const userMsg: ChatMessage = { role: 'user', content };
@@ -172,7 +168,7 @@ export default function HomeContent() {
             sessionId: requestSessionId,
             message: content,
             stream: true,
-            config: settings,
+            config: { ...settings, githubToken: publish ? settings.githubToken : undefined },
           }),
           signal: controller.signal,
         });
@@ -199,6 +195,7 @@ export default function HomeContent() {
         let buffer = '';
         while (true) {
           const { done, value } = await reader.read();
+          controller.signal.throwIfAborted();
           if (done) break;
 
           buffer += decoder.decode(value, { stream: true });
@@ -274,22 +271,38 @@ export default function HomeContent() {
           return updated;
         });
       } catch (err) {
-        const errMsg: ChatMessage = {
-          role: 'agent',
-          content: `Network error: ${err instanceof Error ? err.message : 'Request failed'}`,
-        };
-        setMessages((prev) => [...prev, errMsg]);
+        const notice = controller.signal.aborted
+          ? t('Generation stopped. Earlier edits remain and the provider may charge for work already sent.',
+            '已停止生成。已完成的修改会保留，已发出的请求仍可能计费。')
+          : err instanceof Error ? err.message : t('Request failed', '请求失败');
+        setMessages(prev => {
+          const last = prev.at(-1);
+          if (last?.role !== 'agent') return [...prev, { role: 'agent', content: notice }];
+          return [...prev.slice(0, -1), { ...last, content: [last.content, notice].filter(Boolean).join('\n\n') }];
+        });
       } finally {
         if (activeRequestRef.current === controller) activeRequestRef.current = null;
         setIsGenerating(false);
+        setIsPushing(false);
       }
     },
-    [sessionId, settings, isGenerating]
+    [sessionId, settings, isGenerating, running, dirty, t]
   );
 
-  const handleBuild = useCallback(() => {
-    setGameUrl('/api/preview/' + sessionId + '?t=' + Date.now());
-    setBuildSerial(value => value + 1);
+  const open = useCallback((view: View) => {
+    setStudioView(view);
+    setVisited(prev => ({ ...prev, [view]: true }));
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', view);
+    history.replaceState(history.state, '', url);
+    if (window.innerWidth < 900) setShowChat(false);
+  }, []);
+
+  const handleBuild = useCallback((id: string, type?: Genre) => {
+    setGameUrl('/api/preview/' + sessionId + '?build=' + id);
+    setBuildSerial(n => n + 1);
+    setErrors([]);
+    setGenre(type);
   }, [sessionId]);
 
   const handleSettingsSave = useCallback((s: AppSettings) => {
@@ -305,12 +318,16 @@ export default function HomeContent() {
   }, []);
 
   const handlePushToGitHub = useCallback(() => {
-    if (!settings.githubToken || !gameUrl) return;
+    if (!settings.githubToken || !gameUrl || dirty || running || isGenerating) return;
+    if (!settings.apiKey) { setShowSettings(true); return; }
+    if (!window.confirm(t('Ask the assistant to publish the current workspace to a public GitHub repository?',
+      '让助手把当前工作区发布到公开的 GitHub 仓库？'))) return;
+    setShowChat(true);
     setIsPushing(true);
     handleSendMessage(
-      'Please push the current game to GitHub using the github_push tool. Make it a public repository.'
+      'Please push the current game to GitHub using the github_push tool. Make it a public repository.', true,
     );
-  }, [settings.githubToken, gameUrl, handleSendMessage]);
+  }, [settings.githubToken, settings.apiKey, dirty, running, isGenerating, gameUrl, handleSendMessage, t]);
 
   // Resizable divider logic
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -346,7 +363,7 @@ export default function HomeContent() {
   // Detect mobile
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768);
+    const check = () => setIsMobile(window.innerWidth < 900);
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
@@ -362,130 +379,85 @@ export default function HomeContent() {
   );
   if (restoringSession) return <div className="h-screen grid place-items-center"><Loader2 className="animate-spin" aria-label="Restoring project" /></div>;
 
-  return (
-    <div className="h-screen w-screen overflow-hidden flex">
-      {/* Mobile toggle tabs */}
-      {isMobile && (
-        <div className="fixed top-0 left-0 right-0 z-30 flex border-b border-panel-border bg-panel-bg">
-          <button
-            onClick={() => setMobileView('chat')}
-            className={`flex-1 py-2 text-xs font-medium transition-colors ${
-              mobileView === 'chat'
-                ? 'text-panel-accent border-b-2 border-panel-accent'
-                : 'text-panel-muted'
-            }`}
-          >
-            Chat
-          </button>
-          <button
-            onClick={() => setMobileView('game')}
-            className={`flex-1 py-2 text-xs font-medium transition-colors ${
-              mobileView === 'game'
-                ? 'text-panel-accent border-b-2 border-panel-accent'
-                : 'text-panel-muted'
-            }`}
-          >
-            Game
-          </button>
-        </div>
-      )}
-
-      {/* Left panel - Chat */}
-      <div
-        className={`flex flex-col ${
-          isMobile
-            ? `${mobileView === 'chat' ? 'flex-1 pt-10' : 'hidden'}`
-            : ''
-        }`}
-        style={
-          !isMobile
-            ? { width: `${leftWidth}%`, minWidth: 350, maxWidth: 600 }
-            : undefined
-        }
-      >
-        <ChatPanel
-          messages={messages}
-          onSend={handleSendMessage}
-          onOpenSettings={() => setShowSettings(true)}
-          onNewGame={() => { if (!isGenerating) window.location.assign('/'); }}
-          isGenerating={isGenerating || running}
-          sessionId={sessionId}
-          todoUpdate={todoUpdate}
-        />
-      </div>
-
-      {/* Resizable divider (desktop only) */}
-      {!isMobile && (
-        <div
-          onMouseDown={handleMouseDown}
-          className="w-[4px] cursor-col-resize bg-panel-border hover:bg-panel-accent/70 active:bg-panel-accent hover:shadow-[0_0_12px_-2px_rgba(233,69,96,0.4)] transition-all duration-200 shrink-0 relative z-10"
-        />
-      )}
-
-      {/* Right panel - Game Preview + ErrorConsole */}
-      <div
-        className={`flex flex-col flex-1 min-w-0 ${
-          isMobile
-            ? `${mobileView === 'game' ? 'flex-1 pt-10' : 'hidden'}`
-            : ''
-        }`}
-      >
-        <div className="flex shrink-0 overflow-x-auto whitespace-nowrap border-b border-panel-border bg-panel-bg" role="tablist" aria-label="Studio workspace views">
-          <button type="button" role="tab" aria-selected={studioView === 'forge'}
-            onClick={() => setStudioView('forge')}
-            className={`px-4 py-2 text-xs font-semibold ${studioView === 'forge' ? 'border-b-2 border-emerald-300 text-emerald-300' : 'text-emerald-200'}`}>
-            Forge{running ? ' ●' : ''}
-          </button>
-          <button type="button" role="tab" aria-selected={studioView === 'preview'}
-            onClick={() => setStudioView('preview')}
-            className={`px-4 py-2 text-xs font-medium ${studioView === 'preview' ? 'border-b-2 border-panel-accent text-panel-accent' : 'text-panel-muted'}`}>
-            Game Preview
-          </button>
-          <button type="button" role="tab" aria-selected={studioView === 'design'}
-            onClick={() => setStudioView('design')}
-            className={`px-4 py-2 text-xs font-medium ${studioView === 'design' ? 'border-b-2 border-panel-accent text-panel-accent' : 'text-panel-muted'}`}>
-            Design Canvas
-          </button>
-          <button type="button" role="tab" aria-selected={studioView === 'scene3d'}
-            onClick={() => setStudioView('scene3d')}
-            className={`px-4 py-2 text-xs font-medium ${studioView === 'scene3d' ? 'border-b-2 border-panel-accent text-panel-accent' : 'text-panel-muted'}`}>
-            Three.js 3D
-          </button>
-        </div>
+  const tabs = [
+    { key: 'forge', icon: Hammer, name: t('Forge', '工作台'), short: t('Forge', '工作台') },
+    { key: 'preview', icon: Gamepad2, name: t('Game Preview', '游戏预览'), short: t('Play', '预览') },
+    { key: 'source', icon: Code2, name: t('Code', '代码'), short: t('Code', '代码') },
+    { key: 'design', icon: Layers, name: t('Design Canvas', '设计画布'), short: t('Canvas', '画布') },
+    { key: 'scene3d', icon: Box, name: t('Three.js 3D', '3D 场景'), short: '3D' },
+  ] as const;
+  const chatOnly = showChat && isMobile;
+  return <div className={styles.studio}>
+    <header className={styles.header}>
+      <button aria-label={t('Back to Projects', '返回项目列表')} onClick={() => window.location.assign('/')}>
+        <ArrowLeft size={17}/><span>{t('Projects', '项目')}</span>
+      </button>
+      <h1 title={title}>{title}</h1>
+      <LanguageSwitch/>
+      <button aria-pressed={showChat} onClick={() => setShowChat(value => !value)}
+        aria-label={t('AI assistant', 'AI 助手')}>
+        {showChat ? <X size={17}/> : <MessageSquare size={17}/>}<span>{t('AI assistant', 'AI 助手')}</span>
+      </button>
+      <button aria-label={t('Open settings', '打开设置')} onClick={() => setShowSettings(true)}><Settings size={17}/></button>
+    </header>
+    <div className={styles.body}>
+      <aside hidden={!showChat} className={styles.chat} style={isMobile ? undefined : { width: leftWidth + '%' }}>
+        <ChatPanel messages={messages} onSend={handleSendMessage} onOpenSettings={() => setShowSettings(true)}
+          onStop={() => activeRequestRef.current?.abort()}
+          configured={!!settings.apiKey.trim()} visible={showChat} isGenerating={isGenerating}
+          blocked={dirty ? t('Save or reload your code before sending.', '发送前请先保存或重新加载代码。') :
+            running ? t('Wait for local verification to finish.', '请等待本地验证完成。') : undefined}
+          sessionId={sessionId} todoUpdate={todoUpdate}/>
+      </aside>
+      {showChat && !isMobile && <div className={styles.split} onMouseDown={handleMouseDown}/>}
+      <main hidden={chatOnly} className={styles.main}>
+        <nav className={styles.tabs} role="tablist" aria-label={t('Studio workspace views', '工作区视图')}>
+          {tabs.map(({ key, icon: Icon, name, short }, index) => <button key={key} role="tab"
+            type="button" aria-selected={studioView === key} aria-label={name} tabIndex={studioView === key ? 0 : -1}
+            onClick={() => open(key)} onKeyDown={event => {
+              const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+              if (!move) return;
+              event.preventDefault();
+              const next = (index + move + tabs.length) % tabs.length;
+              open(tabs[next].key);
+              (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
+            }}>
+            <Icon size={17}/><span>{name}</span><small>{short}</small>
+            {((key === 'forge' && running) || (key === 'source' && dirty)) && <i/>}
+          </button>)}
+        </nav>
+        {dirty && studioView !== 'source' && <button className={styles.unsaved} onClick={() => open('source')}>
+          {t('Unsaved code · Return to editor', '代码尚未保存 · 返回编辑器')} →
+        </button>}
         <ForgePanel sessionId={sessionId} title={title} settings={settings} active={studioView === 'forge'}
           onSettings={() => setShowSettings(true)} onRunning={setRunning} onBuild={handleBuild}
-          chatBusy={isGenerating} />
-        <div className={`flex-1 min-h-0 ${studioView === 'preview' ? '' : 'hidden'}`}>
-          <GamePreview
-            sessionId={sessionId}
-            buildSerial={buildSerial}
-            gameUrl={gameUrl}
-            onError={handleGameError}
-            isBuilding={isGenerating}
-            githubRepoUrl={githubRepoUrl}
-            onPushToGitHub={handlePushToGitHub}
-            isPushing={isPushing}
-            hasGithubToken={!!settings.githubToken}
-            onOpenSettings={() => setShowSettings(true)}
-          />
-        </div>
-        <div className={`flex-1 min-h-0 ${studioView === 'design' ? '' : 'hidden'}`}>
-          {sessionId && <DesignCanvas sessionId={sessionId} />}
-        </div>
-        <div className={`flex-1 min-h-0 ${studioView === 'scene3d' ? '' : 'hidden'}`}>
-          {sessionId && <Scene3DEditor key={sessionId} sessionId={sessionId}
-            onBuild={(url) => { setGameUrl(url); setBuildSerial(value => value + 1); setStudioView('preview'); }} />}
-        </div>
-
-        <ErrorConsole errors={errors} onClear={handleClearErrors} />
-      </div>
-
-      {/* Settings Modal */}
-      <SettingsModal
-        open={showSettings}
-        onClose={() => setShowSettings(false)}
-        onSave={handleSettingsSave}
-      />
+          chatBusy={isGenerating || dirty} onCode={() => open('source')}
+          onPreview={(buildId, type) => { handleBuild(buildId, type); open('preview'); }} />
+        {studioView === 'preview' && !chatOnly && <>
+          <GamePreview sessionId={sessionId} buildSerial={buildSerial} gameUrl={gameUrl} genre={genre}
+            onLatest={() => {
+              setGameUrl('/api/preview/' + sessionId);
+              setBuildSerial(n => n + 1);
+              setErrors([]);
+            }}
+            onError={handleGameError} isBuilding={isGenerating || running} githubRepoUrl={githubRepoUrl}
+            onPushToGitHub={handlePushToGitHub} isPushing={isPushing} hasGithubToken={!!settings.githubToken}
+            onForge={() => open('forge')} />
+          <ErrorConsole errors={errors} onClear={handleClearErrors}/>
+        </>}
+        {visited.source && <div className={styles.pane} hidden={studioView !== 'source'}>
+          <SourceEditor key={sessionId} sessionId={sessionId} active={studioView === 'source'} busy={running || isGenerating}
+            onDirty={setDirty} onForge={() => open('forge')}/>
+        </div>}
+        {visited.design && <div className={styles.pane} hidden={studioView !== 'design'}>
+          <DesignCanvas key={sessionId} sessionId={sessionId} active={studioView === 'design' && !chatOnly}/>
+        </div>}
+        {visited.scene3d && <div className={styles.pane} hidden={studioView !== 'scene3d'}>
+          <Scene3DEditor key={sessionId} sessionId={sessionId} active={studioView === 'scene3d' && !chatOnly}
+            onBuild={(_url, buildId) => { handleBuild(buildId); open('preview'); }}/>
+        </div>}
+      </main>
     </div>
-  );
+    <SettingsModal initial={settings} open={showSettings} onClose={() => setShowSettings(false)} onSave={handleSettingsSave}/>
+  </div>;
 }

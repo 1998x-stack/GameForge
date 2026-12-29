@@ -1,12 +1,12 @@
 import { buildGame } from '@/lib/build/packager';
-import { getWorkspace } from '@/lib/workspace/manager';
+import { existingWorkspaceRoot } from '@/lib/workspace/projects';
 import { CONFIG } from '@/lib/config';
-import { hasSessionCapability } from '@/lib/session/capability';
+import { projectRequestGuard } from '@/lib/security/request';
+import { editGame, ProjectBusyError } from '@/lib/agent-loop/edit-guard';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { sessionId } = body;
+    const { sessionId } = (await request.json().catch(() => null)) ?? {};
 
     if (!sessionId || !CONFIG.validation.uuidPattern.test(sessionId)) {
       return Response.json(
@@ -14,16 +14,15 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    if (!hasSessionCapability(sessionId)) {
-      return Response.json({ error: 'Session capability required' }, { status: 403 });
-    }
+    const rejected = projectRequestGuard(request, sessionId, true);
+    if (rejected) return rejected;
 
-    const workspace = getWorkspace(sessionId);
-    if (!workspace) {
+    const root = existingWorkspaceRoot(sessionId);
+    if (!root) {
       return Response.json({ error: 'Session not found' }, { status: 404 });
     }
 
-    const result = buildGame(workspace.workspacePath);
+    const result = editGame(root, () => buildGame(root));
 
     return Response.json({
       success: result.success ?? result.errors.length === 0,
@@ -32,9 +31,10 @@ export async function POST(request: Request) {
       buildId: result.buildId,
     });
   } catch (error) {
+    if (error instanceof ProjectBusyError) return Response.json({ error: error.message }, { status: 423 });
     return Response.json(
       {
-        error: error instanceof Error ? error.message : 'Internal server error',
+        error: 'Build crashed. Check the workspace and try again.',
       },
       { status: 500 },
     );

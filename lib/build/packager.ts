@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { trackBuild } from './attempts';
-import { validateWorkspacePath } from '@/lib/security/validation';
 import { parse } from 'acorn';
 import { CONFIG } from '@/lib/config';
 import { storeBuildArtifact } from './artifacts';
@@ -76,15 +75,16 @@ function writeFallbackOutput(outputDir: string, error: string): BuildResult {
   return { html, outputPath, errors: [error], success: false, buildId: crypto.randomUUID() };
 }
 
-export function buildGame(workspacePath: string): BuildResult {
+export function buildGame(workspacePath: string, options: { candidate?: boolean } = {}): BuildResult {
   try {
+    if (options.candidate) return packageGame(workspacePath, true);
     return trackBuild(workspacePath, () => packageGame(workspacePath));
   } catch {
     return writeFallbackOutput(path.join(workspacePath, 'output'), 'Unable to record build attempt');
   }
 }
 
-function packageGame(workspacePath: string): BuildResult {
+function packageGame(workspacePath: string, candidate = false): BuildResult {
   const errors: string[] = [];
   const scriptsDir = path.join(workspacePath, 'scripts');
   const assetsDir = path.join(workspacePath, 'assets');
@@ -144,8 +144,9 @@ function packageGame(workspacePath: string): BuildResult {
     if (fs.lstatSync(assetsDir).isSymbolicLink()) {
       errors.push('assets/ must not be a symbolic link');
     } else {
-    const assetFiles = fs.readdirSync(assetsDir);
+    const assetFiles = fs.readdirSync(assetsDir).sort();
     for (const file of assetFiles) {
+      if (['AGENTS.md', 'INDEX.md', 'DIRECTORY.md', '.DS_Store'].includes(file)) continue;
       const fullPath = path.join(assetsDir, file);
       try {
         // Use lstat, not stat: an asset symlink may resolve outside the workspace.
@@ -179,14 +180,48 @@ function packageGame(workspacePath: string): BuildResult {
     }
   }
 
+  const html = renderGameHtml(scripts.map(s => s.content), assetMap, errors);
+  const outputPath = path.join(outputDir, 'index.html');
+  if (Buffer.byteLength(html, 'utf8') > CONFIG.build.maxHtmlBytes) {
+    errors.push(`Generated HTML exceeds the ${CONFIG.build.maxHtmlBytes}-byte limit`);
+  }
+  const buildId = crypto.randomUUID();
+  try {
+    if (errors.length > 0) return { html, outputPath, errors, success: false, buildId };
+    if (candidate) {
+      storeBuildArtifact(workspacePath, html, '2d', buildId, false);
+      return { html, outputPath: path.join(outputDir, 'builds', buildId, 'index.html'),
+        errors, success: true, buildId };
+    }
+    storeBuildArtifact(workspacePath, html, '2d', buildId);
+  } catch (e) {
+    errors.push(`Failed to write output file: ${(e as Error).message}`);
+  }
+
+  return { html, outputPath, errors, success: errors.length === 0, buildId };
+}
+
+/** Shared by the in-memory arcade and file-backed builds. Never runs the game on the server. */
+export function renderGameHtml(
+  sources: string[], assetMap: { key: string; dataUri: string }[] = [], errors: string[] = [],
+): string {
   // Prevent an agent-provided string/comment containing </script> from ending the HTML script element.
-  const allCode = scripts.map(s => s.content).join('\n').replace(/<\/(script)/gi, '<\\/$1');
+  const allCode = sources.join('\n').replace(/<\/(script)/gi, '<\\/$1');
 
   const gameScriptBlock =
     allCode +
     (assignsToWindow(allCode)
       ? `\nif(typeof startGame==='function')startGame();`
       : '');
+
+  // Individual files can parse successfully while colliding in the shared module.
+  if (!errors.length) {
+    try {
+      parse(gameScriptBlock, { ecmaVersion: 'latest', sourceType: 'module' });
+    } catch (error) {
+      errors.push('Combined script syntax error: ' + (error as Error).message);
+    }
+  }
 
   let assetScriptBlock = '';
   if (assetMap.length > 0) {
@@ -213,27 +248,5 @@ function packageGame(workspacePath: string): BuildResult {
   })();</script>`;
   const initScript = storageFallback + assetScriptBlock + '<script type="module">' + gameScriptBlock + '\nwindow.parent.postMessage({type:\'game-ready\'},\'*\');</script>';
 
-  const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI Game</title><style>body{margin:0;overflow:hidden;background:#000}canvas{display:block}</style></head><body><canvas id="gameCanvas"></canvas>' + errorScript + initScript + '</body></html>';
-
-  const outputPath = path.join(outputDir, 'index.html');
-  if (Buffer.byteLength(html, 'utf8') > CONFIG.build.maxHtmlBytes) {
-    errors.push(`Generated HTML exceeds the ${CONFIG.build.maxHtmlBytes}-byte limit`);
-  }
-  const buildId = crypto.randomUUID();
-  try {
-    if (errors.length > 0) return { html, outputPath, errors, success: false, buildId };
-    const stagingDir = validateWorkspacePath('output/.staging/' + buildId, workspacePath, true);
-    const stagingPath = path.join(stagingDir, 'index.html');
-    fs.mkdirSync(stagingDir, { recursive: true });
-    fs.writeFileSync(stagingPath, html, { flag: 'wx' });
-    storeBuildArtifact(workspacePath, html, '2d', buildId);
-    const stagedManifest = path.join(stagingDir, 'manifest.json');
-    fs.writeFileSync(stagedManifest, JSON.stringify({ buildId, createdAt: new Date().toISOString() }), { flag: 'wx' });
-    fs.renameSync(stagedManifest, path.join(outputDir, 'build-manifest.json'));
-    fs.renameSync(stagingPath, outputPath);
-  } catch (e) {
-    errors.push(`Failed to write output file: ${(e as Error).message}`);
-  }
-
-  return { html, outputPath, errors, success: errors.length === 0, buildId };
+  return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>AI Game</title><style>body{margin:0;overflow:hidden;background:#000}canvas{display:block}</style></head><body><canvas id="gameCanvas"></canvas>' + errorScript + initScript + '</body></html>';
 }

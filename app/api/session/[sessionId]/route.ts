@@ -71,7 +71,7 @@ export async function GET(
   let todoContent: string | null = null;
   let gitPagesUrl: string | null = null;
 
-  const { title, surface, buildFailed } = projectDetails(sessionId, wsPath);
+  const { title, surface, buildFailed, genre } = projectDetails(sessionId, wsPath);
   const outputPath = path.join(wsPath, 'output', 'index.html');
   try {
     await fs.access(outputPath);
@@ -127,7 +127,7 @@ export async function GET(
     sessionId,
     title,
     surface,
-    buildFailed,
+    buildFailed, genre,
     source: jsonlExists(sessionId) ? 'jsonl' : 'memory',
     createdAt,
     gameUrl,

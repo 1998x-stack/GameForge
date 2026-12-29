@@ -1,13 +1,15 @@
 import { CONFIG } from '@/lib/config';
+import { setTimeout as delay } from 'node:timers/promises';
+import { store } from '@/lib/agent-loop/job-store';
 import { spawn } from 'child_process';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { parseGameTestContract, type GameTestContract } from '@/lib/runtime/game-contract';
 import { aggregateQualityStatus, formatQualityReport, type QualityReport } from '@/lib/runtime/quality-evaluator';
 import { validateWorkspacePath } from '@/lib/security/validation';
 import { runGameQuality } from '@/lib/runtime/quality-runner';
+import { sandboxDirectory, sandboxLabel } from './cleanup';
 
 export type SandboxMode = 'required' | 'development-only';
 export function sandboxMode(): SandboxMode {
@@ -39,6 +41,7 @@ export function sandboxDockerArgs(image: string, name: string, staging: string):
   }
   return [
     'run', '--rm', '--init', '--pull=never', '--name', name,
+    '--label=' + sandboxLabel + '=' + name,
     '--network=none', '--read-only', '--cap-drop=ALL',
     '--security-opt=no-new-privileges', '--pids-limit=96',
     '--memory=768m', '--memory-swap=768m', '--cpus=1.0',
@@ -114,7 +117,6 @@ function runDocker(args: string[], name: string, signal?: AbortSignal): Promise<
   });
 }
 export const defaultSandboxAdapter: SandboxAdapter = { run: runDocker };
-const SHA = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function digest(value: string) { return crypto.createHash('sha256').update(value).digest('hex'); }
 
@@ -134,7 +136,7 @@ export function verifyWorkerReport(raw: unknown, contract: GameTestContract, htm
   }
   for (let i = 0; i < report.scenarios.length; i++) {
     const s = report.scenarios[i], expected = contract.scenarios[i];
-    if (!s || s.id !== expected.id ||
+    if (!s || s.id !== expected.id || s.screenshot !== undefined ||
         !['passed','failed','incomplete'].includes(s.status) ||
         !Array.isArray(s.pageErrors) || s.pageErrors.length > 20 ||
         s.pageErrors.some(e => typeof e !== 'string' || e.length > 400) ||
@@ -158,6 +160,32 @@ export function verifyWorkerReport(raw: unknown, contract: GameTestContract, htm
   }
   return report;
 }
+/** The worker returns bounded bytes only. It can never choose an output path. */
+function saveCaptures(root: string, report: QualityReport, input: unknown) {
+  if (input === undefined) return;
+  if (!Array.isArray(input) || input.length > 2) throw new Error('Invalid worker captures');
+  const seen = new Set<string>();
+  const images = input.map(capture => {
+    const scenario = report.scenarios.find(s => s.id === capture?.scenario);
+    if (!scenario || seen.has(scenario.id) || scenario.status === 'passed' || !/^[a-zA-Z0-9_-]{1,64}$/.test(scenario.id) ||
+        typeof capture.jpeg !== 'string' || capture.jpeg.length > 4 * Math.ceil(CONFIG.sandbox.maxFailureImageBytes / 3)) {
+      throw new Error('Invalid worker capture');
+    }
+    const data = Buffer.from(capture.jpeg, 'base64');
+    if (data.toString('base64') !== capture.jpeg || data.length < 4 || data.length > CONFIG.sandbox.maxFailureImageBytes ||
+        data.readUInt16BE(0) !== 0xffd8 || data.readUInt16BE(data.length - 2) !== 0xffd9) {
+      throw new Error('Invalid worker JPEG');
+    }
+    seen.add(scenario.id);
+    return { scenario, data, relative: 'output/playtests/' + report.runId + '-' + scenario.id + '.jpg' };
+  });
+  for (const { scenario, data, relative } of images) {
+    const file = validateWorkspacePath(relative, root, true);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, data, { flag: 'wx', mode: 0o600 });
+    scenario.screenshot = relative;
+  }
+}
 function saveReport(root: string, report: QualityReport): string {
   const relative = 'output/playtests/' + report.runId + '.json';
   const target = validateWorkspacePath(relative, root, true);
@@ -178,28 +206,70 @@ export async function runIsolatedQuality(
   if (Buffer.byteLength(request.html, 'utf8') > CONFIG.sandbox.maxHtmlBytes) {
     throw new Error('Game HTML exceeds isolated worker 1 MB budget');
   }
-  if (sandboxMode() === 'development-only' && !request.forceIsolation) {
-    const result = await runGameQuality({ ...request, contract });
-    return { ...result, isolated: false };
+  const isolated = sandboxMode() === 'required' || !!request.forceIsolation;
+  const image = isolated ? imageReference(process.env.AI_GAME_SANDBOX_IMAGE) : '';
+  const db = store();
+  const token = crypto.randomUUID();
+  const lost = new AbortController();
+  const signal = request.signal ? AbortSignal.any([lost.signal, request.signal]) : lost.signal;
+  let renewal: NodeJS.Timeout | undefined;
+  try {
+    let acquired = db.joinQualityQueue(token);
+    while (!acquired) {
+      await delay(CONFIG.sandbox.slotPollMs, undefined, { signal });
+      acquired = db.claimQualitySlot(token);
+    }
+    renewal = setInterval(() => {
+      try {
+        if (!db.renewQualitySlot(token)) lost.abort();
+      } catch { lost.abort(); }
+    }, CONFIG.forge.heartbeatMs);
+    renewal.unref();
+    if (!isolated) {
+      const result = await runGameQuality({ ...request, contract, signal });
+      return { ...result, isolated: false };
+    }
+    return await runContainer({ ...request, contract, signal }, adapter, image);
+  } catch (err) {
+    if (signal.aborted) throw new Error('Isolated run cancelled');
+    throw err;
+  } finally {
+    clearInterval(renewal);
+    db.leaveQualityQueue(token);
   }
-  const image = imageReference(process.env.AI_GAME_SANDBOX_IMAGE);
+}
+
+async function runContainer(request: IsolatedQualityRequest, adapter: SandboxAdapter, image: string) {
+  const { contract } = request;
   const runId = crypto.randomUUID();
   const name = 'ai-game-' + runId.replace(/-/g, '');
-  const privateRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-game-sandbox-'));
+  const privateRoot = sandboxDirectory(runId);
+  const db = adapter === defaultSandboxAdapter ? store() : undefined;
+  let finished = false;
+  fs.mkdirSync(privateRoot, { mode: 0o700 });
   try {
+    db?.trackSandbox(runId, privateRoot);
     const staging = path.join(privateRoot, 'input');
     fs.mkdirSync(staging);
     fs.chmodSync(staging, 0o755); // needs to be traversable by non-root container user
     fs.writeFileSync(path.join(staging, 'job.json'), JSON.stringify({
-      schemaVersion: 1, runId, html: request.html, contract,
+      schemaVersion: 1, runId, html: request.html, contract, captureFailures: request.captureFailures === true,
     }), { flag: 'wx', mode: 0o644 });
     const stdout = await adapter.run(sandboxDockerArgs(image, name, staging), name, request.signal);
+    finished = true;
     if (Buffer.byteLength(stdout) > CONFIG.sandbox.maxProtocolBytes) throw new Error('Sandbox protocol exceeded output budget');
     if (request.signal?.aborted) throw new Error('Isolated run cancelled');
-    const report = verifyWorkerReport(JSON.parse(stdout), contract, request.html, runId);
+    const response = JSON.parse(stdout);
+    const report = verifyWorkerReport(response, contract, request.html, runId);
+    if (request.captureFailures || contract.captureScreenshots) saveCaptures(request.workspaceRoot, report, response.captures);
     const reportPath = saveReport(request.workspaceRoot, report);
     return { report, reportPath, isolated: true, text: formatQualityReport(report, reportPath) };
   } finally {
-    fs.rmSync(privateRoot, { recursive: true, force: true });
+    try {
+      fs.rmSync(privateRoot, { recursive: true, force: true });
+      if (finished) db?.forgetSandbox(runId);
+    } finally {
+      if (!finished || fs.existsSync(privateRoot)) db?.deferSandboxCleanup(runId);
+    }
   }
 }

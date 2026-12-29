@@ -1,6 +1,7 @@
 // Breakout Game — Using utils.js GameLoop + InputManager
 // Paddle, ball physics, brick grid, score, lives, power-ups
 
+const uiText = typeof starterText === 'function' ? starterText : english => english;
 const DESIGN_W = 600;
 const DESIGN_H = 750;
 
@@ -22,6 +23,7 @@ const BRICK_PAD = 4;
 const BRICK_ROWS = 8;
 const BRICK_COLS = 10;
 const BRICK_TOP = 60;
+const BRICK_LEFT = (DESIGN_W - (BRICK_W + BRICK_PAD) * BRICK_COLS + BRICK_PAD) / 2;
 const BALL_SPEED_BASE = 350;
 
 const POWERUP_TYPES = [
@@ -53,6 +55,7 @@ export default class BreakoutGame {
 
         this.loop = new GameLoop((dt) => {
             this.update(dt);
+            this.updateBest?.();
             this.render();
             this.input.endFrame();
         });
@@ -75,10 +78,13 @@ export default class BreakoutGame {
     }
 
     setupLevel() {
+        this.powerups = [];
+        this.paddle.w = PADDLE_W;
         this.buildBricks();
-        this.resetBall();
         this.paddle.x = (DESIGN_W - this.paddle.w) / 2;
         this.paddle.y = DESIGN_H - 40;
+        this.lastPointerX = this.input.mouse.x;
+        this.resetBall();
     }
 
     buildBricks() {
@@ -88,7 +94,7 @@ export default class BreakoutGame {
             for (let col = 0; col < BRICK_COLS; col++) {
                 const strength = Math.max(1, rows - row - Math.floor(this.level / 2));
                 this.bricks.push({
-                    x: col * (BRICK_W + BRICK_PAD) + BRICK_PAD / 2,
+                    x: BRICK_LEFT + col * (BRICK_W + BRICK_PAD),
                     y: BRICK_TOP + row * (BRICK_H + BRICK_PAD),
                     w: BRICK_W,
                     h: BRICK_H,
@@ -120,7 +126,7 @@ export default class BreakoutGame {
         if (Math.random() > 0.2) return;
         const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
         this.powerups.push({
-            x: x, y: y, w: 24, h: 14,
+            x: x - 12, y: y - 7, w: 24, h: 14,
             type: type.type,
             color: type.color,
             label: type.label,
@@ -159,9 +165,14 @@ export default class BreakoutGame {
 
         if (this.state !== 'playing') return;
 
-        let targetX = this.input.mouse.x - this.paddle.w / 2;
-        if (this.input.isDown('ArrowLeft')) targetX = this.paddle.x - 400 * dt;
-        if (this.input.isDown('ArrowRight')) targetX = this.paddle.x + 400 * dt;
+        let targetX = this.paddle.x;
+        if (this.input.mouse.x !== this.lastPointerX) {
+            this.lastPointerX = this.input.mouse.x;
+            targetX = this.input.mouse.x - this.paddle.w / 2;
+        }
+        if (this.input.touches.length) targetX = this.input.touches[0].x - this.paddle.w / 2;
+        if (this.input.justPressed('ArrowLeft') || this.input.isDown('ArrowLeft')) targetX = this.paddle.x - 400 * dt;
+        if (this.input.justPressed('ArrowRight') || this.input.isDown('ArrowRight')) targetX = this.paddle.x + 400 * dt;
         this.paddle.x = clamp(targetX, 0, DESIGN_W - this.paddle.w);
 
         for (const key of Object.keys(this.activePowerups)) {
@@ -173,27 +184,52 @@ export default class BreakoutGame {
             }
         }
 
-        const paddleW = this.activePowerups['wide'] ? PADDLE_W * 1.5 : PADDLE_W;
-
-        // Ball update
         if (this.ball.stuck) {
-            this.ball.x = this.paddle.x + paddleW / 2;
-            this.ball.y = this.paddle.y - this.ball.r;
-            return;
+            this.resetBall();
+        } else {
+            // Use short steps so even on a slow frame we hit the near face
+            // of a brick before the centre of the ball can enter it.
+            const travel = dt * (this.activePowerups.slow ? 0.6 : 1);
+            const steps = Math.max(1, Math.ceil(Math.hypot(this.ball.vx, this.ball.vy) * travel / (this.ball.r * 0.75)));
+            for (let i = 0; i < steps; i++) {
+                this.moveBall(travel / steps);
+                if (this.state !== 'playing' || this.ball.stuck) break;
+            }
         }
+        if (this.state !== 'playing') return;
 
-        const speedMultiplier = this.activePowerups['slow'] ? 0.6 : 1;
+        for (let i = this.powerups.length - 1; i >= 0; i--) {
+            const pu = this.powerups[i];
+            pu.y += pu.vy * dt;
 
-        this.ball.x += this.ball.vx * speedMultiplier * dt;
-        this.ball.y += this.ball.vy * speedMultiplier * dt;
+            if (pu.y + pu.h >= this.paddle.y &&
+                pu.y <= this.paddle.y + this.paddle.h &&
+                pu.x + pu.w >= this.paddle.x &&
+                pu.x <= this.paddle.x + this.paddle.w) {
+                this.activatePowerup(pu);
+                this.powerups.splice(i, 1);
+                continue;
+            }
 
-        // Wall collisions
-        if (this.ball.x - this.ball.r <= 0) { this.ball.x = this.ball.r; this.ball.vx *= -1; }
-        if (this.ball.x + this.ball.r >= DESIGN_W) { this.ball.x = DESIGN_W - this.ball.r; this.ball.vx *= -1; }
-        if (this.ball.y - this.ball.r <= 0) { this.ball.y = this.ball.r; this.ball.vy *= -1; }
+            if (pu.y > DESIGN_H) {
+                this.powerups.splice(i, 1);
+            }
+        }
+    }
 
-        // Ball falls below paddle
-        if (this.ball.y + this.ball.r > DESIGN_H) {
+    moveBall(dt) {
+        const ball = this.ball;
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+        if (ball.x < ball.r || ball.x > DESIGN_W - ball.r) {
+            ball.x = clamp(ball.x, ball.r, DESIGN_W - ball.r);
+            ball.vx *= -1;
+        }
+        if (ball.y < ball.r) {
+            ball.y = ball.r;
+            ball.vy = Math.abs(ball.vy);
+        }
+        if (ball.y + ball.r > DESIGN_H) {
             this.lives--;
             if (this.lives <= 0) {
                 this.state = 'gameover';
@@ -204,74 +240,48 @@ export default class BreakoutGame {
             return;
         }
 
-        // Paddle collision
-        if (this.ball.vy > 0 &&
-            this.ball.y + this.ball.r >= this.paddle.y &&
-            this.ball.y + this.ball.r <= this.paddle.y + this.paddle.h + 8 &&
-            this.ball.x >= this.paddle.x - this.ball.r &&
-            this.ball.x <= this.paddle.x + paddleW + this.ball.r) {
-
-            const hitPos = (this.ball.x - this.paddle.x) / paddleW;
-            const angle = (hitPos - 0.5) * Math.PI * 0.75;
-            const speed = Math.sqrt(this.ball.vx * this.ball.vx + this.ball.vy * this.ball.vy);
-            this.ball.vx = Math.cos(angle) * speed;
-            this.ball.vy = -Math.abs(Math.sin(angle) * speed);
-            this.ball.y = this.paddle.y - this.ball.r;
+        const paddle = this.paddle;
+        if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y <= paddle.y &&
+            ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
+            // Measure from the upward normal. Left hits must travel left.
+            const hit = clamp((ball.x - paddle.x) / paddle.w, 0, 1);
+            const angle = (hit - 0.5) * Math.PI * 0.75;
+            const speed = Math.hypot(ball.vx, ball.vy);
+            ball.vx = Math.sin(angle) * speed;
+            ball.vy = -Math.cos(angle) * speed;
+            ball.y = paddle.y - ball.r;
         }
 
-        // Brick collisions
         for (const brick of this.bricks) {
             if (!brick.alive) continue;
+            const dx = ball.x - clamp(ball.x, brick.x, brick.x + brick.w);
+            const dy = ball.y - clamp(ball.y, brick.y, brick.y + brick.h);
+            const distance2 = dx * dx + dy * dy;
+            if (distance2 >= ball.r * ball.r || !distance2) continue;
+            const distance = Math.sqrt(distance2);
+            const nx = dx / distance;
+            const ny = dy / distance;
+            const approaching = ball.vx * nx + ball.vy * ny;
+            if (approaching >= 0) continue;
+            ball.x += nx * (ball.r - distance);
+            ball.y += ny * (ball.r - distance);
+            ball.vx -= 2 * approaching * nx;
+            ball.vy -= 2 * approaching * ny;
 
-            const nearX = Math.max(brick.x, Math.min(this.ball.x, brick.x + brick.w));
-            const nearY = Math.max(brick.y, Math.min(this.ball.y, brick.y + brick.h));
-            const dx = this.ball.x - nearX;
-            const dy = this.ball.y - nearY;
-            const distSq = dx * dx + dy * dy;
-
-            if (distSq < this.ball.r * this.ball.r) {
-                const overlapX = (this.ball.x < brick.x || this.ball.x > brick.x + brick.w);
-                if (overlapX) {
-                    this.ball.vx *= -1;
-                } else {
-                    this.ball.vy *= -1;
-                }
-
-                brick.strength--;
-                if (brick.strength <= 0) {
-                    brick.alive = false;
-                    this.score += 10 * this.level;
-                    if (this.score > this.highScore) this.highScore = this.score;
-                    this.spawnPowerup(brick.x + brick.w / 2, brick.y + brick.h / 2);
-                } else {
-                    this.score += 5;
-                }
-                break;
+            brick.strength--;
+            if (brick.strength <= 0) {
+                brick.alive = false;
+                this.score += 10 * this.level;
+                this.spawnPowerup(brick.x + brick.w / 2, brick.y + brick.h / 2);
+            } else {
+                this.score += 5;
             }
-        }
-
-        // Check win
-        if (this.bricks.length > 0 && this.bricks.every(b => !b.alive)) {
-            this.state = 'win';
-        }
-
-        // Power-up updates
-        for (let i = this.powerups.length - 1; i >= 0; i--) {
-            const pu = this.powerups[i];
-            pu.y += pu.vy * dt;
-
-            if (pu.y + pu.h >= this.paddle.y &&
-                pu.y <= this.paddle.y + this.paddle.h &&
-                pu.x + pu.w >= this.paddle.x &&
-                pu.x <= this.paddle.x + paddleW) {
-                this.activatePowerup(pu);
-                this.powerups.splice(i, 1);
-                continue;
+            this.highScore = Math.max(this.highScore, this.score);
+            if (this.bricks.every(b => !b.alive)) {
+                this.state = 'win';
+                this.saveHighScore();
             }
-
-            if (pu.y > DESIGN_H) {
-                this.powerups.splice(i, 1);
-            }
+            break;
         }
     }
 
@@ -285,7 +295,7 @@ export default class BreakoutGame {
                     duration: POWERUP_TYPES[0].duration,
                     remaining: POWERUP_TYPES[0].duration
                 };
-                this.paddle.w = PADDLE_W * 1.5;
+                this.resizePaddle(PADDLE_W * 1.5);
                 break;
             case 'slow':
                 this.activePowerups['slow'] = {
@@ -298,9 +308,14 @@ export default class BreakoutGame {
 
     removePowerup(key) {
         delete this.activePowerups[key];
-        if (key === 'wide') {
-            this.paddle.w = PADDLE_W;
-        }
+        if (key === 'wide') this.resizePaddle(PADDLE_W);
+    }
+
+    resizePaddle(width) {
+        const center = this.paddle.x + this.paddle.w / 2;
+        this.paddle.w = width;
+        this.paddle.x = clamp(center - width / 2, 0, DESIGN_W - width);
+        if (this.ball.stuck) this.resetBall();
     }
 
     saveHighScore() {
@@ -327,7 +342,7 @@ export default class BreakoutGame {
 
             if (brick.strength > 1) {
                 ctx.fillStyle = 'rgba(255,255,255,0.4)';
-                ctx.font = '10px monospace';
+                ctx.font = 'bold 13px monospace';
                 ctx.textAlign = 'center';
                 ctx.fillText(String(brick.strength), brick.x + brick.w / 2, brick.y + brick.h - 5);
             }
@@ -338,9 +353,9 @@ export default class BreakoutGame {
             ctx.fillStyle = pu.color;
             ctx.fillRect(pu.x, pu.y, pu.w, pu.h);
             ctx.fillStyle = '#fff';
-            ctx.font = '8px monospace';
+            ctx.font = 'bold 10px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText(pu.label, pu.x + pu.w / 2, pu.y + 10);
+            ctx.fillText(uiText(pu.label, { wide: '加宽', slow: '减速', life: '+1' }[pu.type]), pu.x + pu.w / 2, pu.y + 10, pu.w - 2);
         }
 
         // Paddle
@@ -355,13 +370,13 @@ export default class BreakoutGame {
 
         // HUD
         ctx.fillStyle = COLORS.text;
-        ctx.font = '14px monospace';
+        ctx.font = 'bold 18px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(`Score: ${this.score}`, 10, 20);
+        ctx.fillText(uiText(`Score: ${this.score}`, `得分 ${this.score}`), 10, 20);
         ctx.textAlign = 'right';
-        ctx.fillText(`Hi: ${this.highScore}`, DESIGN_W - 10, 20);
+        ctx.fillText(uiText(`Hi: ${this.highScore}`, `最高 ${this.highScore}`), DESIGN_W - 10, 20);
         ctx.textAlign = 'center';
-        ctx.fillText(`Level ${this.level}`, DESIGN_W / 2, 20);
+        ctx.fillText(uiText(`Level ${this.level}`, `第 ${this.level} 关`), DESIGN_W / 2, 20);
         ctx.textAlign = 'left';
         for (let i = 0; i < this.lives; i++) {
             ctx.beginPath();
@@ -370,26 +385,32 @@ export default class BreakoutGame {
         }
 
         // Active powerup indicators
-        let puY = 50;
+        let puX = DESIGN_W - 10;
         for (const [key, data] of Object.entries(this.activePowerups)) {
             if (data.duration > 0) {
-                ctx.fillStyle = 'rgba(255,255,255,0.5)';
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText(`${key.toUpperCase()}: ${Math.ceil(data.remaining)}s`, 10, puY);
-                puY += 14;
+                ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                ctx.font = 'bold 13px monospace';
+                ctx.textAlign = 'right';
+                const effect = uiText(key.toUpperCase(), key === 'slow' ? '减速' : '加宽');
+                ctx.fillText(`${effect} ${Math.ceil(data.remaining)}s`, puX, 43);
+                puX -= 95;
             }
         }
 
         // State overlays
         if (this.state === 'menu') {
-            this.drawOverlay('BREAKOUT', 'Click or press SPACE to start');
+            this.drawOverlay(uiText('BREAKOUT', '打砖块'), uiText('Tap, click or press SPACE to start', '点击画面或按空格开始'));
+        } else if (this.state === 'playing' && this.ball.stuck) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 17px monospace';
+            ctx.fillText(uiText('Press SPACE or tap Serve', '按空格或轻触发球'), DESIGN_W / 2, DESIGN_H - 100);
         } else if (this.state === 'paused') {
-            this.drawOverlay('PAUSED', 'Press P to resume');
+            this.drawOverlay(uiText('PAUSED', '已暂停'), uiText('Press P to resume', '按 P 或轻触 Ⅱ 继续'));
         } else if (this.state === 'gameover') {
-            this.drawOverlay('GAME OVER', `Score: ${this.score}  Press SPACE to restart`);
+            this.drawOverlay(uiText('GAME OVER', '游戏结束'), uiText(`Score: ${this.score}  Press SPACE to restart`, `得分 ${this.score}  ·  轻触或按空格重玩`));
         } else if (this.state === 'win') {
-            this.drawOverlay('LEVEL COMPLETE!', `Score: ${this.score}  Press SPACE for next level`);
+            this.drawOverlay(uiText('LEVEL COMPLETE!', '关卡完成！'), uiText(`Score: ${this.score}  Press SPACE for next level`, `得分 ${this.score}  ·  轻触或按空格进入下一关`));
         }
     }
 
@@ -403,8 +424,8 @@ export default class BreakoutGame {
         ctx.font = 'bold 36px monospace';
         ctx.fillText(title, DESIGN_W / 2, DESIGN_H / 2 - 30);
         ctx.fillStyle = COLORS.subtitle;
-        ctx.font = '14px monospace';
-        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15);
+        ctx.font = 'bold 18px monospace';
+        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15, DESIGN_W - 24);
     }
 
     // === Public API ===
@@ -415,18 +436,24 @@ export default class BreakoutGame {
 
     stop() {
         this.loop.stop();
+        this.removeControls?.();
         this.input.destroy();
     }
 }
 
 // Auto-start when loaded in the build pipeline
 const game = new BreakoutGame();
+if (typeof installGameControls === 'function') game.removeControls = installGameControls(game, [['ArrowLeft','←','Left'], ['ArrowRight','→','Right'], ['Space','Serve'], ['KeyP','Ⅱ','Pause']]);
 game.start();
 
 // Read-only scalar testing bridge (Stage 2.2). Never expose secrets or objects.
 window.__GAME_TEST__ = {
     getState: () => ({
         phase: game.state,
+        best: game.highScore,
+        paddleX: Math.round(game.paddle.x),
+        launched: !game.ball.stuck,
+        lives: game.lives,
         score: game.score,
         gameOver: game.state === 'gameover'
     })

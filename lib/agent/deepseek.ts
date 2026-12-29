@@ -101,21 +101,42 @@ export class DeepSeekAgent implements AgentSession {
     });
   }
 
+  matchesConfig(config: Pick<AgentConfig, 'apiKey' | 'model' | 'baseUrl' | 'githubToken'>) {
+    return this.config.apiKey === config.apiKey && this.config.model === config.model &&
+      this.config.baseUrl === config.baseUrl && this.config.githubToken === config.githubToken;
+  }
+
   async sendMessage(content: string, signal?: AbortSignal): Promise<AgentResponse> {
-    return this.enqueue(async () => {
-      this.messages.push({ role: 'user', content });
-      return this.agentLoop(undefined, signal);
-    });
+    return this.runTurn(content, undefined, signal);
   }
 
   async sendMessageStream(
     content: string,
-    onEvent: (event: StreamEvent) => void,
+    onEvent: (event: StreamEvent) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<AgentResponse> {
+    return this.runTurn(content, onEvent, signal);
+  }
+
+  private runTurn(
+    content: string,
+    onEvent?: (event: StreamEvent) => void | Promise<void>,
     signal?: AbortSignal,
   ): Promise<AgentResponse> {
     return this.enqueue(async () => {
+      signal?.throwIfAborted();
+      const start = this.messages.length;
       this.messages.push({ role: 'user', content });
-      return this.agentLoop(onEvent, signal);
+      try {
+        const result = await this.agentLoop(onEvent, signal);
+        signal?.throwIfAborted();
+        return result;
+      } catch (error) {
+        // A failed turn may contain tool calls without matching responses.
+        // Never send or append that partial conversation on the next turn.
+        this.messages.length = start;
+        throw error;
+      }
     });
   }
 
@@ -136,17 +157,14 @@ export class DeepSeekAgent implements AgentSession {
     const totalUsage: TokenUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
 
     for (let iteration = 0; iteration < this.maxIterations; iteration++) {
-      if (signal?.aborted) {
-        finalMessage = 'Generation cancelled.';
-        reachedLimit = false;
-        break;
-      }
+      signal?.throwIfAborted();
       const openAIMessages = [
         { role: 'system' as const, content: this.systemPrompt },
         ...toOpenAIMessages(this.messages),
       ];
 
-      const response = await this.createCompletion(openAIMessages, onEvent);
+      const response = await this.createCompletion(openAIMessages, onEvent, signal);
+      signal?.throwIfAborted();
 
       if (response.usage) {
         totalUsage.promptTokens += response.usage.prompt_tokens;
@@ -202,14 +220,7 @@ export class DeepSeekAgent implements AgentSession {
         break;
       }
 
-      // Pass cancellation signal to long-running tools (delegate_subagent, game_runtime)
-      if (signal) this.config.signal = signal;
-
-      const toolResults = await this.executeToolCalls(
-        responseMessage.tool_calls!,
-      );
-
-      delete this.config.signal;
+      const toolResults = await this.executeToolCalls(responseMessage.tool_calls!, signal);
 
       for (const result of toolResults) {
         this.messages.push({
@@ -243,10 +254,12 @@ export class DeepSeekAgent implements AgentSession {
 
   private async executeToolCalls(
     toolCalls: OpenAI.Chat.Completions.ChatCompletionMessageToolCall[],
+    signal?: AbortSignal,
   ): Promise<ToolResult[]> {
     const results: ToolResult[] = [];
 
     for (const tc of toolCalls) {
+      signal?.throwIfAborted();
       const id = tc.id;
       const name = tc.function.name;
       let args: Record<string, unknown>;
@@ -263,7 +276,7 @@ export class DeepSeekAgent implements AgentSession {
       }
 
       try {
-        const result = await this.invokeTool(name, args);
+        const result = await this.invokeTool(name, args, signal);
         results.push({ id, name, result });
       } catch (err: unknown) {
         const errorMsg =
@@ -278,24 +291,28 @@ export class DeepSeekAgent implements AgentSession {
   private async invokeTool(
     name: string,
     args: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<string> {
-    return executeTool(toolRegistry, name, args, this.workspaceRoot, this.config, 'master', this.toolTimeout);
+    const config = signal ? { ...this.config, signal } : this.config;
+    return executeTool(toolRegistry, name, args, this.workspaceRoot, config, 'master', this.toolTimeout);
   }
 
   private async createCompletion(
     messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[],
-    onEvent?: (event: StreamEvent) => void,
+    onEvent?: (event: StreamEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<OpenAI.Chat.Completions.ChatCompletion> {
     try {
       return await this.client.chat.completions.create({
         model: this.config.model,
         messages,
         tools: getOpenAITools(this.config),
-      });
+      }, { signal });
     } catch (err) {
+      signal?.throwIfAborted();
       const fallback = this.config.fallbackModel;
       if (!fallback || fallback === this.config.model) throw err;
-      onEvent?.({
+      await onEvent?.({
         type: 'message',
         content: `[Primary model unavailable, retrying with ${fallback}...]`,
       });
@@ -303,7 +320,7 @@ export class DeepSeekAgent implements AgentSession {
         model: fallback,
         messages,
         tools: getOpenAITools(this.config),
-      });
+      }, { signal });
     }
   }
 

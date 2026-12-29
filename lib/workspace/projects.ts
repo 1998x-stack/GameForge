@@ -3,8 +3,10 @@ import path from 'path';
 import { CONFIG } from '@/lib/config';
 import { validateWorkspacePath } from '@/lib/security/validation';
 import { readLatestBuild, readBuildDownload } from '@/lib/build/artifacts';
-import { loadLoopState } from '@/lib/agent-loop/state';
+import { loadLoopState, readLoopSource, sha256 } from '@/lib/agent-loop/state';
 import { latestAttempt } from '@/lib/build/attempts';
+import { recoverPublication } from '@/lib/build/publication';
+import { isStarter } from './starter';
 
 const base = path.join(process.cwd(), 'user_space');
 const titleLimit = 100;
@@ -70,6 +72,7 @@ function projectTitle(sessionId: string) {
 }
 
 export function projectDetails(sessionId: string, root: string) {
+  recoverPublication(root);
   const title = projectTitle(sessionId);
   const modified = (name: string) => regularFile(root, name)?.mtimeMs ?? 0;
   const board = modified('design.board.json');
@@ -84,9 +87,24 @@ export function projectDetails(sessionId: string, root: string) {
     }
   }
   let workflowPhase;
-  let workflowTime = 0;
+  let acceptedBuildId;
+  let genre;
   try {
-    workflowPhase = loadLoopState(root)?.phase;
+    const design = 'game.design.json';
+    if ((regularFile(root, design)?.size ?? Infinity) <= CONFIG.forge.maxDesignBytes) {
+      const data = JSON.parse(fs.readFileSync(path.join(root, design), 'utf8'));
+      if (isStarter(data.genre)) genre = data.genre;
+    }
+  } catch {
+    // A broken design can still be repaired in the studio.
+  }
+  let workflowTime = 0;
+  let sourceChanged = false;
+  try {
+    const state = loadLoopState(root);
+    workflowPhase = state?.phase;
+    acceptedBuildId = state?.acceptedBuildId;
+    if (state) sourceChanged = state.activeSha !== sha256(readLoopSource(root));
     if (workflowPhase) workflowTime = modified('output/agent-loop/state.json');
   } catch {
     // A damaged checkpoint must not hide editable source.
@@ -99,13 +117,16 @@ export function projectDetails(sessionId: string, root: string) {
   }
   const output = modified('output/index.html');
   const saved = Math.max(board, scene, preview, output, workflowTime, attempt ? Date.parse(attempt.updatedAt) : 0);
-  const resumeForge = workflowPhase && workflowPhase !== 'accepted' && workflowPhase !== 'cancelled';
+  const resumeForge = sourceChanged || (workflowPhase && workflowPhase !== 'accepted' && workflowPhase !== 'cancelled');
   const surface = resumeForge ? 'forge' : board && board >= Math.max(scene, preview) ? 'design'
-    : scene && scene >= preview ? 'scene3d' : 'preview';
+    : scene && scene >= preview ? 'scene3d' : !output && (title || genre) ? 'forge' : 'preview';
   return {
     title: title ?? 'Untitled game · ' + sessionId.slice(0, 8),
     surface,
     workflowPhase,
+    sourceChanged,
+    genre,
+    acceptedBuildId,
     updatedAt: new Date(saved || fs.statSync(root).birthtimeMs).toISOString(),
     visible: !!(title || saved),
     buildFailed: !!attempt && attempt.status !== 'built',
@@ -119,14 +140,20 @@ export function projectSummary(sessionId: string) {
   const { visible, ...details } = projectDetails(sessionId, root);
   if (!visible) return null;
   let buildId: string | undefined;
+  let engine;
   try {
     const manifest = readLatestBuild(root);
     if (manifest) {
       readBuildDownload(root, manifest.buildId, 'html');
       buildId = manifest.buildId;
+      engine = manifest.engine;
     }
   } catch {
     // Keep drafts accessible even if their archive cannot be verified.
   }
-  return { sessionId, ...details, hasBuild: !!buildId || details.hasBuild, buildId };
+  if (details.acceptedBuildId && details.acceptedBuildId !== buildId) {
+    try { readBuildDownload(root, details.acceptedBuildId, 'html'); }
+    catch { details.acceptedBuildId = undefined; }
+  }
+  return { sessionId, ...details, hasBuild: !!buildId || details.hasBuild, buildId, engine };
 }

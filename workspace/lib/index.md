@@ -545,3 +545,20 @@ a problem during game generation, APPEND a new gotcha to the END of
 This creates a learning flywheel — utilities expand with reusable code,
 gotchas expand with known pitfalls. Together they prevent repeating mistakes
 and rebuilding the same functions across sessions.
+
+### installGameControls(game, keys)
+
+Optional touch controls for a game with `canvas`, `input` and `state`. Pass an array of
+`[keyCode, visibleText, accessibleName?]` entries. Call once after constructing the game.
+The returned function removes the controls and observers when the game stops.
+All input stays in the game frame. Canvas swipes and desktop keyboard controls remain available.
+
+Call `game.updateBest?.()` when the score changes. Only built-in Quick Play frames
+receive an initial best score from the studio and report new integer records.
+Project previews and standalone games keep their own scores.
+
+### starterText(english, chinese)
+
+Use this helper when rendering starter labels and instructions. It reads the
+document language on each call so the studio can switch languages mid-game.
+Standalone exports follow the browser language.

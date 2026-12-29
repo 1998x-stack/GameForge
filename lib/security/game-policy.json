@@ -1,0 +1,6 @@
+{
+  "contentSecurityPolicy": "sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline' blob: data:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'",
+  "maxProtocolBytes": 500000,
+  "maxFailureImageBytes": 120000,
+  "maxHtmlBytes": 1000000
+}

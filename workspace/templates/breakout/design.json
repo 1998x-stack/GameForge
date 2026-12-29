@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "breakout-starter",
-  "title": "breakout Classic",
+  "title": "Breakout Classic",
   "genre": "breakout",
   "templateVersion": "1.0.0",
   "seed": 20261023,
@@ -38,6 +38,10 @@
     {
       "event": "moveRight",
       "key": "ArrowRight"
+    },
+    {
+      "event": "pause",
+      "key": "p"
     }
   ],
   "stateMachine": {
@@ -84,15 +88,68 @@
       ]
     },
     {
+      "id": "serve",
+      "title": "Move the paddle and serve the ball",
+      "mechanic": "paddle",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 160
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight",
+          "holdMs": 180
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "launched",
+          "value": true
+        },
+        {
+          "type": "state-equals",
+          "key": "lives",
+          "value": 3
+        },
+        {
+          "type": "state-changed",
+          "key": "paddleX"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
       "id": "bricksReview",
-      "title": "Review bricks rules",
+      "title": "A broken brick disappears and increases the score",
       "mechanic": "bricks",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."
     },
     {
       "id": "livesReview",
-      "title": "Review lives rules",
+      "title": "Missing the ball costs one life. The last miss ends play",
       "mechanic": "lives",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."

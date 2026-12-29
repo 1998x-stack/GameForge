@@ -1,6 +1,7 @@
 // Tetris Game — Using utils.js GameLoop + InputManager
 // All 7 tetrominoes, SRS rotation, wall kicks, line clearing, scoring, levels
 
+const uiText = typeof starterText === 'function' ? starterText : english => english;
 const COLS = 10;
 const ROWS = 20;
 const TILE = 30;
@@ -99,7 +100,10 @@ export default class TetrisGame {
         this.lines = 0;
         this.highScore = parseInt(localStorage.getItem('tetrisHighScore') || '0');
 
-        this.board = [];
+        this.board = Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+        this.repeatTime = 0;
+        this.repeatDirection = 0;
+        this.softDropTime = 0;
         this.bag = [];
         this.currentPiece = null;
         this.nextPiece = null;
@@ -112,6 +116,7 @@ export default class TetrisGame {
 
         this.loop = new GameLoop((dt) => {
             this.update(dt);
+            this.updateBest?.();
             this.render();
             this.input.endFrame();
         });
@@ -128,6 +133,9 @@ export default class TetrisGame {
         }
         this.bag = [];
         this.dropTimer = 0;
+        this.repeatDirection = 0;
+        this.repeatTime = 0;
+        this.softDropTime = 0;
         this.state = 'playing';
         this.nextPiece = this._spawnPiece();
         this._advancePiece();
@@ -235,11 +243,11 @@ export default class TetrisGame {
         this._lockPiece();
     }
 
-    _softDrop() {
+    _softDrop(manual = true) {
         if (!this.currentPiece) return;
         if (!this._collides(this.currentPiece.shape, this.currentPiece.x, this.currentPiece.y + 1)) {
             this.currentPiece.y++;
-            this.score += 1;
+            if (manual) this.score += 1;
             this.dropTimer = 0;
             return true;
         }
@@ -256,6 +264,13 @@ export default class TetrisGame {
     _lockPiece() {
         const piece = this.currentPiece;
         const shape = piece.shape;
+        // A kick can leave occupied cells above the top of the board.
+        if (shape.some((row, r) => piece.y + r < 0 && row.some(Boolean))) {
+            this.isLocking = false;
+            this.state = 'gameover';
+            this.saveHighScore();
+            return;
+        }
         for (let r = 0; r < shape.length; r++) {
             for (let c = 0; c < shape[r].length; c++) {
                 if (shape[r][c]) {
@@ -322,11 +337,25 @@ export default class TetrisGame {
             return;
         }
 
-        if (this.input.isDown('ArrowLeft')) this._moveDx(-1);
+        // One column on tap, then a time-based repeat independent of frame rate.
+        const left = this.input.justPressed('ArrowLeft') || this.input.isDown('ArrowLeft');
+        const right = this.input.justPressed('ArrowRight') || this.input.isDown('ArrowRight');
+        const dx = Number(right) - Number(left);
+        if (dx !== this.repeatDirection || this.input.justPressed(dx < 0 ? 'ArrowLeft' : 'ArrowRight')) {
+            this.repeatDirection = dx;
+            this.repeatTime = 0.18;
+            if (dx) this._moveDx(dx);
+        } else if (dx && (this.repeatTime -= dt) <= 0) {
+            this._moveDx(dx);
+            this.repeatTime += 0.075;
+        }
 
         if (this.input.justPressed('ArrowUp')) this._rotate(1);
-        if (this.input.isDown('ArrowDown')) this._softDrop();
-        if (this.input.justPressed('Space')) this._hardDrop();
+        if (this.input.justPressed('ArrowDown') || (this.input.isDown('ArrowDown') && (this.softDropTime -= dt) <= 0)) {
+            this._softDrop();
+            this.softDropTime = 0.05;
+        }
+        if (this.input.justPressed('Space')) { this._hardDrop(); return; }
 
         if (!this.currentPiece) return;
 
@@ -334,23 +363,18 @@ export default class TetrisGame {
         this.dropTimer += dt;
         if (this.dropTimer >= this.getDropSpeed()) {
             this.dropTimer = 0;
-            if (!this._softDrop()) {
-                if (!this.isLocking) {
-                    this.isLocking = true;
-                    this.lockTimer = 0;
-                }
-            }
+            this._softDrop(false);
         }
 
-        // Lock delay
-        if (this.isLocking) {
+        // A slide or rotation can remove support on the very last tick.
+        const piece = this.currentPiece;
+        if (!this._collides(piece.shape, piece.x, piece.y + 1)) {
+            this.isLocking = false;
+            this.lockTimer = 0;
+        } else {
+            this.isLocking = true;
             this.lockTimer += dt;
-            if (this.lockTimer >= 0.5) {
-                this._lockPiece();
-            }
-            if (!this._collides(this.currentPiece.shape, this.currentPiece.x, this.currentPiece.y + 1)) {
-                this.isLocking = false;
-            }
+            if (this.lockTimer >= 0.5) this._lockPiece();
         }
     }
 
@@ -400,14 +424,14 @@ export default class TetrisGame {
 
         const panelX = COLS * TILE + 20;
         ctx.fillStyle = '#fff';
-        ctx.font = '14px monospace';
+        ctx.font = 'bold 16px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('NEXT', panelX, 30);
-        ctx.fillText(`LEVEL ${this.level}`, panelX, ROWS * TILE - 160);
-        ctx.fillText(`LINES ${this.lines}`, panelX, ROWS * TILE - 130);
-        ctx.fillText('SCORE', panelX, ROWS * TILE - 90);
+        ctx.fillText(uiText('NEXT', '下一个'), panelX, 30);
+        ctx.fillText(uiText(`LEVEL ${this.level}`, `等级 ${this.level}`), panelX, ROWS * TILE - 160);
+        ctx.fillText(uiText(`LINES ${this.lines}`, `消行 ${this.lines}`), panelX, ROWS * TILE - 130);
+        ctx.fillText(uiText('SCORE', '得分'), panelX, ROWS * TILE - 90);
         ctx.fillText(`${this.score}`, panelX, ROWS * TILE - 70);
-        ctx.fillText(`HI ${this.highScore}`, panelX, ROWS * TILE - 40);
+        ctx.fillText(uiText(`HI ${this.highScore}`, `最高 ${this.highScore}`), panelX, ROWS * TILE - 40);
 
         if (this.nextPiece) {
             const previewShape = this._getShape(this.nextPiece, 0);
@@ -425,11 +449,11 @@ export default class TetrisGame {
         }
 
         if (this.state === 'menu') {
-            this._drawOverlay('TETRIS', 'Press SPACE to start');
+            this._drawOverlay(uiText('TETRIS', '落块消除'), uiText('Tap or press SPACE to start', '轻触画面或按空格开始'));
         } else if (this.state === 'paused') {
-            this._drawOverlay('PAUSED', 'Press P to resume');
+            this._drawOverlay(uiText('PAUSED', '已暂停'), uiText('Press P to resume', '按 P 或轻触 Ⅱ 继续'));
         } else if (this.state === 'gameover') {
-            this._drawOverlay('GAME OVER', `Score: ${this.score}  Press SPACE to restart`);
+            this._drawOverlay(uiText('GAME OVER', '游戏结束'), uiText(`Score: ${this.score}  Press SPACE to restart`, `得分 ${this.score}  ·  轻触或按空格重玩`));
         }
     }
 
@@ -480,8 +504,8 @@ export default class TetrisGame {
         ctx.font = 'bold 36px monospace';
         ctx.fillText(title, DESIGN_W / 2, DESIGN_H / 2 - 30);
         ctx.fillStyle = '#aaa';
-        ctx.font = '14px monospace';
-        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15);
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15, DESIGN_W - 24);
     }
 
     saveHighScore() {
@@ -498,18 +522,25 @@ export default class TetrisGame {
 
     stop() {
         this.loop.stop();
+        this.removeControls?.();
         this.input.destroy();
     }
 }
 
 // Auto-start when loaded in the build pipeline
 const game = new TetrisGame();
+if (typeof installGameControls === 'function') game.removeControls = installGameControls(game, [['ArrowLeft','←','Left'], ['ArrowUp','↻','Rotate'], ['ArrowDown','↓','Down'], ['ArrowRight','→','Right'], ['Space','Drop'], ['KeyP','Ⅱ','Pause']]);
 game.start();
 
 // Read-only scalar testing bridge (Stage 2.2). Never expose secrets or objects.
 window.__GAME_TEST__ = {
     getState: () => ({
         phase: game.state,
+        best: game.highScore,
+        column: game.currentPiece?.x ?? -1,
+        rotation: game.currentPiece?.rotation ?? 0,
+        lockedCells: game.board.flat().filter(Boolean).length,
+        lines: game.lines,
         score: game.score,
         gameOver: game.state === 'gameover'
     })

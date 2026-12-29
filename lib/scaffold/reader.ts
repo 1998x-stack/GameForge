@@ -21,7 +21,7 @@ export async function readScaffoldDocs(): Promise<ScaffoldDoc[]> {
   try {
     const files = await fs.readdir(docsDir);
     for (const file of files) {
-      if (file.endsWith('.md')) {
+      if (file.endsWith('.md') && !['AGENTS.md', 'INDEX.md', 'DIRECTORY.md'].includes(file)) {
         const content = await fs.readFile(path.join(docsDir, file), 'utf-8');
         docs.push({ name: file.replace('.md', ''), content });
       }
@@ -58,7 +58,7 @@ export async function listTemplates(): Promise<string[]> {
 
 export async function readTemplate(templateName: string): Promise<ScaffoldTemplate | null> {
   const templateDir = path.join(WORKSPACE_DIR, 'templates', templateName);
-  const libPath = path.join(WORKSPACE_DIR, 'templates', 'lib', 'utils.js');
+  const libPath = path.join(WORKSPACE_DIR, 'lib', 'utils.js');
 
   try {
     const gameCode = await fs.readFile(

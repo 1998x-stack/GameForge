@@ -5,14 +5,17 @@ import path from 'path';
 import { getBrowserPool, resetBrowserPool } from '@/lib/runtime/browser-pool';
 import { parseGameTestContract } from '@/lib/runtime/game-contract';
 import { runGameQuality } from '@/lib/runtime/quality-runner';
+import { browserTeardownMs } from './browser-teardown';
 
 const enabled = process.env.RUN_REAL_PLAYWRIGHT === '1';
 const dirs: string[] = [];
 afterAll(async () => {
-  await getBrowserPool().shutdown();
-  resetBrowserPool();
-  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
-});
+  try { await getBrowserPool().shutdown(); }
+  finally {
+    resetBrowserPool();
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}, browserTeardownMs);
 
 describe.skipIf(!enabled)('real Chromium game contract smoke', () => {
   it('plays a small HTML Canvas game twice with a reproducible trace', async () => {
@@ -104,8 +107,10 @@ describe.skipIf(!enabled)('real Chromium game contract smoke', () => {
         return { source, tokens: 1200 };
       },
       async build() {
-        const result = buildGame(root);
-        return { success: result.success === true, html: result.html, errors: result.errors };
+        const result = buildGame(root, { candidate: true });
+        expect(fs.existsSync(path.join(root, 'output/latest.json'))).toBe(false);
+        return { success: result.success === true, buildId: result.buildId, staged: true,
+          html: result.html, errors: result.errors };
       },
       async test(html: string) {
         const result = await runGameQuality({ workspaceRoot: root, html, contract });
@@ -120,6 +125,7 @@ describe.skipIf(!enabled)('real Chromium game contract smoke', () => {
     }
     const state = loadLoopState(root)!;
     expect(state.phase, JSON.stringify(state.events, null, 2)).toBe('awaiting-approval');
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'output/latest.json'), 'utf8')).buildId).toBe(state.buildId);
     expect(modelCalls).toBe(1);
     expect(state.reportPath).toMatch(/output\/playtests\/.*\.json/);
     expect(fs.existsSync(path.join(root, state.reportPath!))).toBe(true);

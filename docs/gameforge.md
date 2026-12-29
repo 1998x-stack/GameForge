@@ -1,8 +1,8 @@
 # GameForge · AI-Native 游戏研发与测试平台
 
-[工程交接](gameforge-handoff.md) · [下一阶段实施规格](gameforge-next.md)
+[当前分阶段验收](local-delivery.md) · [单机启动与备份](deployment.md) · [历史交接](gameforge-handoff.md)
 
-生产环境的 Forge 验收依赖[本地固定摘要 Docker 镜像](stage-4.0-isolated-execution.md)。无镜像时生产测试应拒绝启动。下文验收记录为整合 PR #9 前的基线，最新边界见[工程交接](gameforge-handoff.md)。
+生产环境的 Forge 验收依赖[本地固定摘要 Docker 镜像](stage-4.0-isolated-execution.md)。无镜像时生产测试拒绝启动。末尾的 2026-12-17 表格保留为早期基线。
 
 ## 产品目标
 
@@ -10,8 +10,12 @@
 
 ## 工作流与职责
 
+大厅可试玩四个 2D 模板与[晶体接力](http://127.0.0.1:3000/?play=crystal)。只在明确创建草稿后写入项目。四款内置 2D 试玩游戏的本机最佳分各用一个整数保存，可在「本机成绩」确认清除。浏览器存储不可用时，分数只在当前页面有效。
+
+3D 创作使用独立的[关卡编辑器](threejs-scene-studio.md)。编辑后检查出生点、障碍、陷阱和目标，试玩并构建固定版本。可从 ZIP 导入场景，或从最近的 20 个新格式版本载入草稿。3D 构建不修改 2D 游戏脚本。下面的任务调度和人工验收流程适用于 2D Forge。
+
 1. **需求与策划**。用户描述本轮目标。策划层读取 game.design.json，校验玩法、输入和状态转换，编译出带种子的验收场景。没有设计时可显式导入内置起点。目标中未编码的要求留给人验收。
-2. **调度**。一个项目同时只运行一轮。调度器保存初始源码、目标、预算和阶段检查点。浏览器只提交命令和读取进度。常驻 Node 进程推进工作，进程退出后由人明确恢复，避免重放已扣费请求。
+2. **调度**。一个项目同时只运行一轮。调度器保存初始源码、目标、预算和阶段检查点。浏览器只提交命令和读取进度。SQLite 记录轮次和执行权。常驻 Node 服务自动接续可安全重放的步骤，模型请求结果不明时暂停并提示可能产生的费用。
 3. **开发**。开发角色只能返回 scripts/game.js 的完整候选代码。校验语法和原文件版本后写入。模型看得到目标、设计、代码和失败证据，拿不到审批权限。
 4. **沙箱与测试**。静态打包，真实 Chromium 输入，记录状态、断言、错误和制品摘要。失败回传给开发角色；环境不可用、外部修改或预算用尽交给人处理。浏览器隔离不能替代多租户容器。
 5. **评审**。把自动检查结果、手测清单和可下载制品放在同一条记录里。验证通过只进入待审核。人工接受记录决定，撤回恢复本轮前的游戏源码。不会自动推送、部署或替人签字。
@@ -28,7 +32,7 @@
 
 ## 运行边界
 
-本阶段聚焦单进程长驻服务与已有 2D Canvas 设计契约。项目归属沿用 30 天浏览器凭证，服务端需持久化 user_space 和签名密钥。3D 场景继续走独立构建。扩展到多节点前，需要带租约的持久队列、隔离执行器、项目成员身份和覆盖全部资产的版本快照。衡量指标为正确恢复率、错误放行数、修复次数、实测场景覆盖和人工待验项。通用“好玩”评分不作为放行条件。
+本地单机服务使用 SQLite 协调同一台机器上的 Forge 任务。项目归属沿用 30 天浏览器凭证，需持久保存 user_space、.gameforge 和签名密钥。2D 游戏可保存验证快照，3D 场景仍走独立构建。分布式调度、多人身份和主观体验评分均不在本轮验收范围内。
 
 ## 使用与实现对应关系
 
@@ -38,21 +42,24 @@
 
 ![真实 Chromium 验收后的审核界面](images/gameforge-review.png)
 
-进入 **Game Preview** 实际试玩，再回到 **Forge** 查看断言、输入轨迹与人工验收项。展开 Run log 可以打开各次测试的 JSON。审核前再次核对源码、设计、素材、预览、制品和报告。接受的版本保留 HTML 下载，下一轮启动后可从 Previous runs 查阅最近 12 轮记录。恢复操作只还原本轮前的 scripts/game.js，需重建预览。浏览器沙箱中的临时分数会在刷新后重置。
+进入 **Game Preview** 实际试玩，再回到 **Forge** 查看断言、输入轨迹与人工验收项。展开 Run log 可以打开各次测试的 JSON。审核前再次核对源码、设计、素材、预览、制品和报告。接受的版本保留 HTML 下载，下一轮启动后可从 Previous runs 查阅最近 12 轮记录。撤回开发轮会恢复该轮开始前的主脚本。代码页可载入已验证的旧代码再手动保存。另存草稿会复制该构建的 2D 源码、素材和设计，随后可在新项目重新验证。浏览器沙箱中的临时分数会在刷新后重置。
 
 | 接口 | 行为 |
 |---|---|
 | GET /api/projects | 验证当前浏览器持有的项目凭证，返回名称、最近活动、工作面板和构建状态 |
 | GET /api/forge/{sessionId} | 返回设计、当前轮次、验收结果和历史摘要。report 参数用于读取对应测试 JSON，附带 screenshot 场景 ID 可查看失败截图 |
-| POST /api/forge/{sessionId} | 同源请求，携带当前 runId，首次传 null。支持 prepare、verify、develop、resume、stop、approve、cancel。审批另需 reviewed 为 true |
+| POST /api/session | 可指定 title 和 template，或提供 from 对象中的 sessionId 与 buildId 从已验证快照复制草稿 |
+| GET /api/starters/{genre} | 只读试玩入口，无需项目凭证，不创建项目 |
+| GET /api/source/{sessionId} | 当前主脚本、版本摘要、锁状态及可用版本。build 参数只读访问快照 |
+| PUT /api/source/{sessionId} | 同源请求，携带 source、revision。会检查语法、写入锁和内容摘要 |
+| POST /api/forge/{sessionId} | 同源请求，携带当前 runId，首次传 null。支持 prepare、verify、develop、resume、stop、approve、cancel。建议传 commandId 保证重复提交取回原结果。验收或撤回须附 expectedRevision 与 buildId，验收还须 reviewed 为 true |
+| GET /api/preview/{sessionId}?build={buildId} | 读取该版本的受限预览，和按版本下载的 HTML 内容一致 |
 
 策划角色由结构化设计和编译器承担，开发角色使用模型，测试角色执行独立的浏览器断言。自由文本目标不会自动获得对应断言。当前设计格式支持四类内置模板，单轮最多两个自动场景。测试通过只代表已声明的检查通过。浏览器测试无法判断主观体验，也无法替代对游戏上报状态的人工核实。
 
 ### 可重复验证
 
-- 运行 `npm test`、`npm run typecheck`、`npm run lint`。安装 Chromium 后运行 `npm run test:browser`，其中一次修复测试用开发替身返回有缺陷的源码，再检查 Chromium 实际检测出的失败是否传给第二次生成。
-- 停止开发服务并移走开发用 .next 缓存，运行 `npm run build`，再运行 `node scripts/projects-smoke.mjs 100`。它在临时目录启动生产服务，使用随机签名密钥、独立浏览器上下文和五个样本项目，对每轮重启比较文件摘要、检查越权和误创建，随后验证关闭页面、沙箱键盘操作、历史记录及过期审批。CI 使用五轮以控制耗时。
-- 生产部署必须设置稳定的 AI_GAME_SESSION_SECRET，并持久化 user_space。未提供常驻进程的托管环境不能保证请求返回后继续运行。关闭电脑或停止 Node 服务也会中断任务。
+在安装 Chromium 后运行 `npm run test:all`。加入本地不可变镜像摘要，再运行 `npm run test:all -- --stress` 覆盖容器、生产审批和两组 100 次重启检查。详见[本地验收](local-delivery.md)与[启动指南](deployment.md)。
 
 ### 本地验收记录 · 2026-12-17
 

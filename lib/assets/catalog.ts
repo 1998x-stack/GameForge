@@ -47,7 +47,7 @@ function filename(root: string, relative: string, writing = false): string {
   return file;
 }
 function catalogFile(root: string) { return filename(root, 'assets.catalog.json', true); }
-function validateCatalog(raw: unknown): AssetCatalog {
+export function validateCatalog(raw: unknown): AssetCatalog {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid asset catalog');
   const item = raw as Record<string, unknown>;
   if (item.schemaVersion !== 1 || !Array.isArray(item.entries) || item.entries.length > MAX_ASSETS) {
@@ -70,7 +70,18 @@ function validateCatalog(raw: unknown): AssetCatalog {
         typeof record.license !== 'string' || !['unknown','owned','CC0','CC-BY-4.0'].includes(record.license)) {
       throw new Error('Malformed asset catalog entry');
     }
-    return record;
+    const { id, path, kind, mime, bytes, width, height, createdAt, atlasFrames } = record;
+    if (!Number.isFinite(Date.parse(createdAt)) ||
+        (width !== undefined && (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height! < 1)) ||
+        (atlasFrames !== undefined && (!Array.isArray(atlasFrames) || atlasFrames.length > 16 ||
+          atlasFrames.some(f => !f || !ID.test(f.id) || ![f.x, f.y, f.width, f.height].every(Number.isSafeInteger) ||
+            f.x < 0 || f.y < 0 || f.width < 1 || f.height < 1 || f.x + f.width > (width ?? 0) ||
+            f.y + f.height > (height ?? 0))))) {
+      throw new Error('Invalid asset metadata');
+    }
+    // Project copies must never inherit unknown private fields added to a catalog.
+    return { id, path, ...normalOptions(record), kind, mime, bytes, width, height, createdAt,
+      atlasFrames: atlasFrames?.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })) };
   });
   if (entries.reduce((sum, item) => sum + item.bytes, 0) > MAX_TOTAL) {
     throw new Error('Asset catalog exceeds project quota');

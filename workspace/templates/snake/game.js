@@ -1,6 +1,7 @@
 // Snake Game — Using utils.js GameLoop + InputManager
 // Grid-based movement, keyboard/swipe controls, score tracking, difficulty scaling
 
+const uiText = typeof starterText === 'function' ? starterText : english => english;
 const COLS = 20;
 const ROWS = 20;
 const TILE_SIZE = 20;
@@ -21,7 +22,7 @@ export default class SnakeGame {
         this.ctx = this.canvas.getContext('2d');
         this.input = new InputManager(this.canvas);
 
-        this.state = 'menu'; // menu | playing | gameover
+        this.state = 'menu'; // menu | playing | paused | won | gameover
         this.score = 0;
         this.highScore = parseInt(localStorage.getItem('snakeHighScore') || '0');
 
@@ -34,6 +35,7 @@ export default class SnakeGame {
 
         this.loop = new GameLoop((dt) => {
             this.update(dt);
+            this.updateBest?.();
             this.render();
             this.input.endFrame();
         });
@@ -67,7 +69,8 @@ export default class SnakeGame {
             }
         }
         if (available.length === 0) {
-            this.state = 'gameover';
+            this.state = 'won';
+            this.saveHighScore();
             this.food = null;
             return;
         }
@@ -81,13 +84,12 @@ export default class SnakeGame {
     }
 
     update(dt) {
-        if (this.state === 'menu') {
-            if (this.input.justPressed('Space') || this.input.justPressed('Enter')) {
-                this.startGame();
-            }
-            return;
+        if (this.input.justPressed('KeyP')) {
+            if (this.state === 'playing') { this.state = 'paused'; return; }
+            if (this.state === 'paused') { this.state = 'playing'; return; }
         }
-        if (this.state === 'gameover') {
+        if (this.state === 'paused') return;
+        if (this.state === 'menu' || this.state === 'gameover' || this.state === 'won') {
             if (this.input.justPressed('Space') || this.input.justPressed('Enter')) {
                 this.startGame();
             }
@@ -101,32 +103,21 @@ export default class SnakeGame {
         else if (this.input.justPressed('ArrowLeft') || this.input.justPressed('KeyA')) newDir = 'left';
         else if (this.input.justPressed('ArrowRight') || this.input.justPressed('KeyD')) newDir = 'right';
 
-        if (newDir) {
-            const currentDir = this.pendingDirection || this.direction;
-            if (newDir !== OPPOSITE[currentDir]) {
-                this.pendingDirection = newDir;
-            }
-        }
-
-        // Handle swipe input
         const swipe = this.input.getSwipe();
-        if (swipe) {
-            const currentDir = this.pendingDirection || this.direction;
-            if (swipe !== OPPOSITE[currentDir]) {
-                this.pendingDirection = swipe;
-            }
-        }
-
-        // Apply deferred directions
-        if (this.pendingDirection) {
-            this.direction = this.pendingDirection;
-            this.pendingDirection = null;
+        newDir = newDir || swipe;
+        // Only turn once per grid step. Two quick presses cannot reverse into the neck.
+        if (newDir && !this.pendingDirection && newDir !== this.direction && newDir !== OPPOSITE[this.direction]) {
+            this.pendingDirection = newDir;
         }
 
         this.moveTimer += dt;
         const interval = this.getMoveInterval();
         if (this.moveTimer < interval) return;
         this.moveTimer -= interval;
+        if (this.pendingDirection) {
+            this.direction = this.pendingDirection;
+            this.pendingDirection = null;
+        }
 
         // Move snake: compute new head position
         const head = this.snake[0];
@@ -258,15 +249,19 @@ export default class SnakeGame {
         ctx.fillStyle = '#fff';
         ctx.font = '14px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(`Score: ${this.score}`, 10, 18);
+        ctx.fillText(uiText(`Score: ${this.score}`, `得分 ${this.score}`), 10, 18);
         ctx.textAlign = 'right';
-        ctx.fillText(`Best: ${this.highScore}`, DESIGN_W - 10, 18);
+        ctx.fillText(uiText(`Best: ${this.highScore}`, `最高 ${this.highScore}`), DESIGN_W - 10, 18);
 
         // Draw overlay for menu/gameover states
         if (this.state === 'menu') {
-            this.drawOverlay('SNAKE', 'Press SPACE or ENTER to start');
+            this.drawOverlay(uiText('SNAKE', '贪吃蛇'), uiText('Tap or press SPACE to start', '轻触画面或按空格开始'));
+        } else if (this.state === 'paused') {
+            this.drawOverlay(uiText('PAUSED', '已暂停'), uiText('Press P or tap Ⅱ to resume', '按 P 或轻触 Ⅱ 继续'));
+        } else if (this.state === 'won') {
+            this.drawOverlay(uiText('BOARD CLEARED!', '填满棋盘！'), uiText(`Score: ${this.score}  SPACE to restart`, `得分 ${this.score}  ·  轻触或按空格重玩`));
         } else if (this.state === 'gameover') {
-            this.drawOverlay('GAME OVER', `Score: ${this.score}  Press SPACE to restart`);
+            this.drawOverlay(uiText('GAME OVER', '游戏结束'), uiText(`Score: ${this.score}  Press SPACE to restart`, `得分 ${this.score}  ·  轻触或按空格重玩`));
         }
     }
 
@@ -284,7 +279,7 @@ export default class SnakeGame {
 
         ctx.fillStyle = '#ccc';
         ctx.font = '14px monospace';
-        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15);
+        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 15, DESIGN_W - 24);
     }
 
     // === Public API ===
@@ -295,18 +290,24 @@ export default class SnakeGame {
 
     stop() {
         this.loop.stop();
+        this.removeControls?.();
         this.input.destroy();
     }
 }
 
 // Auto-start when loaded in the build pipeline
 const game = new SnakeGame();
+if (typeof installGameControls === 'function') game.removeControls = installGameControls(game, [['ArrowLeft','←','Left'], ['ArrowUp','↑','Up'], ['ArrowDown','↓','Down'], ['ArrowRight','→','Right'], ['Space','Start'], ['KeyP','Ⅱ','Pause']]);
 game.start();
 
 // Read-only scalar testing bridge (Stage 2.2). Never expose secrets or objects.
 window.__GAME_TEST__ = {
     getState: () => ({
         phase: game.state,
+        best: game.highScore,
+        direction: game.direction,
+        headX: game.snake[0]?.x ?? -1,
+        headY: game.snake[0]?.y ?? -1,
         score: game.score,
         gameOver: game.state === 'gameover'
     })

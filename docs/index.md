@@ -1,9 +1,11 @@
-# AI Game Studio 文档
+# GameForge 文档
 
 ## 快速导航
 
 | 文档 | 内容 |
 |------|------|
+| [本地交付与验收](./local-delivery.md) | 阶段任务、复测依据、命令与截图 |
+| [3D 关卡创作](./threejs-scene-studio.md) | 晶体接力、俯视图、路径检查、构建和版本恢复 |
 | [系统架构](./architecture.md) | 整体架构、数据流、模块关系 |
 | [Agent SDK](./agent-sdk.md) | Agent 工厂模式、DeepSeek 适配器、工具定义、流式输出 |
 | [构建流程](./build-pipeline.md) | scripts + assets → 单文件 HTML、脚本排序、模块化处理 |
@@ -14,7 +16,7 @@
 | [前端设计](./frontend-design.md) | 组件架构、SSR 策略、设计系统、Markdown 渲染 |
 | [Docker 隔离执行](./stage-4.0-isolated-execution.md) | 生产镜像、执行边界、独立测试队列 |
 | [GameForge 工程交接](./gameforge-handoff.md) | 实现入口、验证基线、数据与故障排查 |
-| [GameForge 下一阶段](./gameforge-next.md) | 持久调度、故障恢复、实施顺序与验收指标 |
+| [持久任务设计提案](./gameforge-next.md) | 持久调度、故障恢复、实施顺序与验收指标 |
 | [GameForge 产品与研发计划](./gameforge.md) | 需求、自动研发、验证与人工审核 |
 | [Projects 设计方案](./projects.md) | 草稿恢复、构建记录、可交互原型与验收标准 |
 | [部署指南](./deployment.md) | 本地开发、生产部署、GitHub Pages、环境变量 |
@@ -24,13 +26,14 @@
 ```bash
 git clone https://github.com/1998x-stack/ai-game.git
 cd ai-game
-npm install
-npm run dev
-# 打开 http://localhost:3000，配置 DeepSeek API Key
+npm ci
+npx playwright install chromium
+npm run dev -- -H 127.0.0.1
+# 打开 http://127.0.0.1:3000/，可直接试玩并创建草稿
 ```
 
 ## 项目定位
 
-AI Game Studio 是一个基于 LLM Agent 的 HTML5 游戏代码生成服务。用户通过自然语言描述游戏需求，Agent 自动读取脚手架知识库、生成游戏代码、构建打包、即时预览。支持多轮对话迭代优化，会话持久化恢复。
+GameForge 是本地游戏创作和验证平台。试玩大厅、代码编辑、设计画布、素材、3D 场景和工作台共享同一项目。常规操作无需密钥。可选的 AI 助手可按用户提供的 DeepSeek 配置参与修改。
 
-**核心技术栈**: Next.js 14 · TypeScript · DeepSeek API · HTML5 Canvas · Tailwind CSS
+运行环境需要 Node.js 22.13 或更新版本、Git、npm 和 Chromium。生产验收使用固定摘要的本地 Docker 镜像。项目、SQLite 和访问签名密钥的保存方法见[部署指南](deployment.md)。
