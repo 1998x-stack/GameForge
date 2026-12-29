@@ -5,7 +5,7 @@ import { getWorkspace, restoreWorkspace } from '@/lib/workspace/manager';
 import { editGame, ProjectBusyError } from '@/lib/agent-loop/edit-guard';
 import { UnplayableLevelError } from '@/lib/scene3d/checks';
 import { CONFIG } from '@/lib/config';
-import { readBoundedRequest } from '@/lib/security/bounded-body';
+import { readBoundedJson } from '@/lib/security/bounded-body';
 import { trackBuild } from '@/lib/build/attempts';
 import { Scene3DConflictError, loadScene3D, saveScene3D, buildScene3D,
   listSceneVersions, loadSceneVersion } from '@/lib/scene3d/store';
@@ -32,10 +32,7 @@ function errorResponse(error: unknown): Response {
   return Response.json({ error: message.slice(0, 240) }, { status: 400 });
 }
 async function readPayload(request: Request) {
-  const length = Number(request.headers.get('content-length') || '0');
-  if (length > 110_000) throw new Error('3D scene request too large');
-  const bytes = await readBoundedRequest(request, 110_000, '3D scene request too large');
-  const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  const raw = await readBoundedJson(request, CONFIG.scene3d.maxRequestBytes, '3D scene request too large');
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Expected bounded scene request');
   }

@@ -7,6 +7,8 @@
 import gamePolicy from './security/game-policy.json';
 
 export const CONFIG = {
+  scene3d: { maxRequestBytes: 110_000 },
+  designBoard: { maxRequestBytes: 160_000 },
   sandbox: {
     maxHtmlBytes: gamePolicy.maxHtmlBytes,
     maxProtocolBytes: gamePolicy.maxProtocolBytes,

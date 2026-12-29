@@ -152,6 +152,14 @@ describe('3D scene API', () => {
     expect(fixed.buildId).not.toBe(first.buildId);
     expect(fs.readdirSync(versions)).toHaveLength(2);
   });
+  it('does not include malformed request contents in parser errors', async () => {
+    const origin = 'http://localhost:3000';
+    const response = await PUT(new Request(origin + '/api/scene3d/' + sessionId, {
+      method: 'PUT', headers: { origin }, body: 'private draft text',
+    }), context);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Invalid JSON request' });
+  });
   it('bounds actual UTF-8 request bytes before JSON parsing, even without Content-Length', async () => {
     const root = workspace();
     const response = await PUT(request('PUT', { padding: '水'.repeat(40000) }, 'http://localhost:3000'), context);
