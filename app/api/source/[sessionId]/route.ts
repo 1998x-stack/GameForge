@@ -1,3 +1,4 @@
+import { readBoundedJson, RequestTooLargeError } from '@/lib/security/bounded-body';
 import { parse } from 'acorn';
 import { CONFIG } from '@/lib/config';
 import { projectRequestGuard } from '@/lib/security/request';
@@ -44,11 +45,16 @@ export async function PUT(request: Request, { params: { sessionId } }: Context) 
   const root = existingWorkspaceRoot(sessionId);
   if (!root) return result({ error: 'Project unavailable' }, 404);
   const { maxSourceBytes } = CONFIG.forge;
-  if (Number(request.headers.get('content-length')) > 6 * maxSourceBytes + 256) {
-    return result({ error: 'File too large' }, 413);
+  let input: unknown;
+  try {
+    // Each source byte may be represented by a six-character JSON escape.
+    input = await readBoundedJson(request, 6 * maxSourceBytes + 256, 'File too large');
+  } catch (error) {
+    if (error instanceof RequestTooLargeError) return result({ error: error.message }, 413);
+    return result({ error: 'Expected JavaScript and the saved revision' }, 400);
   }
-  const input = await request.json().catch(() => null);
-  if (!input || typeof input.source !== 'string' || !input.source.trim() ||
+  if (!input || typeof input !== 'object' || !('source' in input) || !('revision' in input) ||
+      typeof input.source !== 'string' || !input.source.trim() ||
       typeof input.revision !== 'string' || !/^[a-f0-9]{64}$/.test(input.revision)) {
     return result({ error: 'Expected JavaScript and the saved revision' }, 400);
   }
