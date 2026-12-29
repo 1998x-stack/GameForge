@@ -2,7 +2,7 @@ name: Roguelite reference gate
 on:
   workflow_dispatch:
   push:
-    branches: [stage/gameforge]
+    branches: [main, stage/gameforge]
     paths:
       - 'workspace/reference-games/roguelite/**'
       - 'lib/game-environment/**'

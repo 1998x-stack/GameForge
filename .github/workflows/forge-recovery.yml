@@ -2,7 +2,7 @@ name: Forge durable recovery gate
 on:
   workflow_dispatch:
   push:
-    branches: [stage/gameforge]
+    branches: [main, stage/gameforge]
     paths:
       - 'scripts/forge-recovery-smoke.mjs'
       - '.github/workflows/forge-recovery.yml'

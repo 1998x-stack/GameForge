@@ -2,11 +2,11 @@ name: Forge integrity and legacy recovery gates
 on:
   workflow_dispatch:
   push:
-    branches: [stage/gameforge]
+    branches: [main, stage/gameforge]
     paths:
       - '.github/workflows/forge-integrity-recovery.yml'
       - 'lib/agent-loop/durable-verify.ts'
-      - 'lib/agent-loop/job-store.mjs'
+      - 'lib/agent-loop/durable-job-store.mjs'
       - 'scripts/forge-recovery-smoke.mjs'
 permissions:
   contents: read
