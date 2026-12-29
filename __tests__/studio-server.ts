@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stopTestServer } from '../scripts/stop-test-server.mjs';
 
 /** Real Next dev with disposable projects, private job store, cache and session secret. */
-export async function startStudio(providerPort?: number) {
+export async function startStudio(providerPort?: number, sandboxImage = '') {
   const host = '127.0.0.1';
   const socket = net.createServer().listen(0, host);
   await once(socket, 'listening');
@@ -51,7 +51,8 @@ export async function startStudio(providerPort?: number) {
       'dev', '-H', host, '-p', String(port)], {
       cwd, detached: process.platform !== 'win32',
       env: { ...process.env, TEST_PROVIDER_PORT: String(providerPort ?? ''), NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'development',
-        AI_GAME_SESSION_SECRET: randomUUID(), AI_GAME_SANDBOX_MODE: 'development-only', AI_GAME_SANDBOX_IMAGE: '' },
+        AI_GAME_SESSION_SECRET: randomUUID(), AI_GAME_SANDBOX_MODE: sandboxImage ? 'required' : 'development-only',
+        AI_GAME_SANDBOX_IMAGE: sandboxImage },
     });
     for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => {
       output = (output + String(chunk)).slice(-6000);
