@@ -1,28 +1,12 @@
+import { readBoundedRequest } from '@/lib/security/bounded-body';
 import { NextResponse } from 'next/server';
+import { editGame, ProjectBusyError } from '@/lib/agent-loop/edit-guard';
 import { assetRequestGuard, assetWorkspace } from '@/lib/assets/access';
 import { generateAtlas, importAsset, listAssets, type AssetLicense } from '@/lib/assets/catalog';
 
 export const runtime = 'nodejs';
 type Ctx = { params: { sessionId: string } };
 const MAX_REQUEST_BYTES = 2_300_000;
-/** Bound chunked/missing-Content-Length HTTP bodies before multipart parsing. */
-async function readBoundedRequest(request: Request): Promise<Buffer> {
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error('Missing request body');
-  let total = 0;
-  const chunks: Buffer[] = [];
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    total += part.value.byteLength;
-    if (total > MAX_REQUEST_BYTES) {
-      await reader.cancel().catch(() => {});
-      throw new Error('Asset request exceeds 2.3 MB');
-    }
-    chunks.push(Buffer.from(part.value));
-  }
-  return Buffer.concat(chunks, total);
-}
 
 export async function GET(request: Request, { params }: Ctx) {
   const rejected = assetRequestGuard(request, params.sessionId, false);
@@ -47,7 +31,7 @@ export async function POST(request: Request, { params }: Ctx) {
     const root = await assetWorkspace(params.sessionId);
     if (!root) return NextResponse.json({ error: 'Workspace not found' }, { status: 404 });
     const kind = request.headers.get('content-type') || '';
-    const bytes = await readBoundedRequest(request);
+    const bytes = await readBoundedRequest(request, MAX_REQUEST_BYTES, 'Asset request exceeds 2.3 MB');
     if (kind.startsWith('application/json')) {
       const data: unknown = JSON.parse(bytes.toString('utf8'));
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid atlas request');
@@ -56,7 +40,7 @@ export async function POST(request: Request, { params }: Ctx) {
           body.ids.some(id => typeof id !== 'string') || body.ids.length > 16) {
         throw new Error('Expected atlas action and up to 16 asset IDs');
       }
-      const result = generateAtlas(root, body.ids as string[]);
+      const result = editGame(root, () => generateAtlas(root, body.ids as string[]));
       return NextResponse.json(result, { status: result.duplicate ? 200 : 201 });
     }
     if (!kind.startsWith('multipart/form-data')) throw new Error('Expected multipart form upload');
@@ -73,13 +57,14 @@ export async function POST(request: Request, { params }: Ctx) {
     if (typeof license !== 'string' || (source !== null && typeof source !== 'string')) {
       throw new Error('Invalid asset metadata');
     }
-    const result = importAsset(root, entry.type, Buffer.from(await entry.arrayBuffer()), {
+    const content = Buffer.from(await entry.arrayBuffer());
+    const result = editGame(root, () => importAsset(root, entry.type, content, {
       filename: entry.name, license: license as AssetLicense, ...(source ? { source } : {}),
-    });
+    }));
     return NextResponse.json(result, { status: result.duplicate ? 200 : 201 });
   } catch (error) {
     const message = (error instanceof Error ? error.message : 'Asset operation failed').slice(0, 240);
-    const code = /busy/.test(message) ? 409 : /quota|exceeds|size/.test(message) ? 413 : 400;
+    const code = error instanceof ProjectBusyError ? 423 : /busy/.test(message) ? 409 : /quota|exceeds|size/.test(message) ? 413 : 400;
     return NextResponse.json({ error: message }, { status: code });
   }
 }

@@ -44,6 +44,7 @@ describe('Stage 4 Docker execution policy', () => {
       expect(args).toContain(flag);
     expect(args).not.toContain('--privileged');
     expect(args).not.toContain('docker.sock');
+    expect(args).toContain('--label=dev.gameforge.sandbox=ai-game-' + 'a'.repeat(32));
   });
   it('fails closed when production sandbox image is unconfigured', async () => {
     process.env.AI_GAME_SANDBOX_MODE = 'required';

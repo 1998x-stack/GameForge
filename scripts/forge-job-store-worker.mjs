@@ -1,4 +1,4 @@
-import { VerifyJobStore } from '../lib/agent-loop/job-store.mjs';
+import { VerifyJobStore } from '../lib/agent-loop/durable-job-store.mjs';
 const options=process.argv[4] ? {maxConcurrent:Number(process.argv[4]),maxPending:Number(process.argv[5])} : undefined;
 const store = new VerifyJobStore(process.argv[2],options);
 process.on('message', message => {

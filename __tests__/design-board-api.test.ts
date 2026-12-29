@@ -57,6 +57,28 @@ describe('design-board API, file persistence and conflict prevention', () => {
     expect((await PUT(req('PUT', { board: data.board, revision: data.revision },
       'https://malicious.invalid'), context)).status).toBe(403);
   });
+  it('rejects stale first saves but keeps saved boards independent of design changes', async () => {
+    const root = workspace();
+    const first = loadDesignBoard(root);
+    const file = path.join(root, 'game.design.json');
+    const design = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...design, title: 'New design' }));
+    const response = await PUT(req('PUT', first, 'http://localhost:3000'), context);
+    expect(response.status).toBe(409);
+    expect(fs.existsSync(path.join(root, 'design.board.json'))).toBe(false);
+    const fresh = loadDesignBoard(root);
+    expect(fresh.board.title).toBe('New design');
+    const saved = saveDesignBoard(root, fresh.board, fresh.revision);
+    fs.writeFileSync(file, JSON.stringify(design));
+    expect(loadDesignBoard(root)).toEqual(saved);
+  });
+  it('limits actual UTF-8 bytes without Content-Length', async () => {
+    const root = workspace();
+    const input = req('PUT', { ...loadDesignBoard(root), padding: '水'.repeat(55_000) }, 'http://localhost:3000');
+    expect(input.headers.has('content-length')).toBe(false);
+    expect((await PUT(input, context)).status).toBe(413);
+    expect(fs.existsSync(path.join(root, 'design.board.json'))).toBe(false);
+  });
   it('supports optimistic CAS, reload, stale revision conflict and no silent overwrite', async () => {
     const root = workspace();
     const first = await (await GET(req('GET'), context)).json();

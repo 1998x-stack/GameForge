@@ -1,7 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Eye, EyeOff, Save, Settings as Gear } from 'lucide-react';
+import { CONFIG } from '@/lib/config';
+import { useLanguage } from './Language';
+import styles from './SettingsModal.module.css';
 
 export interface AppSettings {
   provider: string;
@@ -11,216 +14,159 @@ export interface AppSettings {
   githubToken: string;
 }
 
-const STORAGE_KEY = 'ai-game-settings';
-
-const defaultSettings: AppSettings = {
-  provider: 'DeepSeek',
-  apiKey: '',
-  model: 'deepseek-v4-pro',
-  baseUrl: 'https://api.deepseek.com',
-  githubToken: '',
+const key = 'ai-game-settings';
+const credentialsKey = 'gameforge-tab-credentials';
+const defaults = CONFIG.providers.deepseek;
+const empty: AppSettings = {
+  provider: 'DeepSeek', apiKey: '', githubToken: '',
+  model: defaults.defaultModel, baseUrl: defaults.defaultBaseUrl,
 };
+const modelName = /^[a-zA-Z0-9._-]{1,100}$/;
+function validBase(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash && !url.search &&
+      CONFIG.providers.allowedBaseHosts.some(host => host === url.host);
+  } catch { return false; }
+}
+
+export function loadSettings(): AppSettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    // Never reuse another provider's credentials when upgrading a saved configuration.
+    if (stored?.provider && stored.provider !== 'DeepSeek') return empty;
+    const auth = JSON.parse(sessionStorage.getItem(credentialsKey) || 'null') ?? stored;
+    return {
+      provider: 'DeepSeek',
+      apiKey: typeof auth?.apiKey === 'string' ? auth.apiKey : '',
+      githubToken: typeof auth?.githubToken === 'string' ? auth.githubToken : '',
+      model: typeof stored?.model === 'string' && modelName.test(stored.model) ? stored.model : empty.model,
+      baseUrl: typeof stored?.baseUrl === 'string' && validBase(stored.baseUrl) ? stored.baseUrl : empty.baseUrl,
+    };
+  } catch { return empty; }
+}
 
 interface Props {
   open: boolean;
+  initial: AppSettings;
   onClose: () => void;
   onSave: (settings: AppSettings) => void;
 }
 
-export default function SettingsModal({ open, onClose, onSave }: Props) {
-  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+export default function SettingsModal({ open, initial, onClose, onSave }: Props) {
+  const t = useLanguage();
+  const [settings, setSettings] = useState(initial);
   const [showKey, setShowKey] = useState(false);
   const [showGhToken, setShowGhToken] = useState(false);
-  const modalRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
-
-  // Focus trap: move focus into modal when opened, restore when closed
-  useEffect(() => {
-    if (open) {
-      // Small delay to ensure modal is rendered
-      requestAnimationFrame(() => closeRef.current?.focus());
-    }
-  }, [open]);
+  const [remember, setRemember] = useState(false);
+  const [error, setError] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dialog.current) return;
+    const element = dialog.current;
+    setSettings(initial);
+    setShowKey(false);
+    setShowGhToken(false);
+    setError('');
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<AppSettings>;
-        setSettings({ ...defaultSettings, ...parsed });
-      } else {
-        setSettings(defaultSettings);
-      }
-    } catch {
-      setSettings(defaultSettings);
+      const stored = JSON.parse(localStorage.getItem(key) || '{}');
+      setRemember(!sessionStorage.getItem(credentialsKey) && !!(stored?.apiKey || stored?.githubToken));
+    } catch { setRemember(false); }
+    element.showModal();
+    return () => element.close();
+  }, [open, initial]);
+
+  function save() {
+    const next = { ...settings, apiKey: settings.apiKey.trim(), githubToken: settings.githubToken.trim(),
+      model: settings.model.trim() || empty.model, baseUrl: settings.baseUrl.trim() || empty.baseUrl };
+    if (!modelName.test(next.model)) {
+      return setError(t('Check the model name. Use letters, digits, periods, dashes or underscores.',
+        '请检查模型名称，只能使用字母、数字、点、短横线和下划线。'));
     }
-  }, [open]);
-
-  const handleSave = useCallback(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    onSave(settings);
+    if (!validBase(next.baseUrl)) {
+      return setError(t('Use an HTTPS address on api.deepseek.com without credentials or query parameters.',
+        '请填写 api.deepseek.com 的 HTTPS 地址，不要包含凭据或查询参数。'));
+    }
+    try {
+      const { apiKey, githubToken, ...preferences } = next;
+      if (remember || (!apiKey && !githubToken)) sessionStorage.removeItem(credentialsKey);
+      else sessionStorage.setItem(credentialsKey, JSON.stringify({ apiKey, githubToken }));
+      localStorage.setItem(key, JSON.stringify(remember ? next : preferences));
+    } catch {
+      return setError(t('Could not save. Check browser storage permissions.', '保存失败，请检查浏览器的存储权限。'));
+    }
+    onSave(next);
     onClose();
-  }, [settings, onSave, onClose]);
-
-  const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) =>
-    setSettings((prev) => ({ ...prev, [key]: value }));
-
+  }
+  function update(field: keyof AppSettings, value: string) {
+    setSettings(previous => ({ ...previous, [field]: value }));
+    setError('');
+  }
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Modal */}
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-modal-title"
-        className="relative w-full max-w-md mx-4 rounded-lg border border-panel-border bg-panel-bg shadow-2xl shadow-black/50"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-panel-border">
-          <div className="flex items-center gap-3">
-            <Gear className="w-5 h-5 text-panel-accent" />
-            <h2 id="settings-modal-title" className="text-lg font-semibold text-panel-text">Settings</h2>
-          </div>
-          <button
-            ref={closeRef}
-            onClick={onClose}
-            className="p-1.5 rounded-md text-panel-muted hover:text-panel-text hover:bg-white/5 transition-colors"
-            aria-label="Close settings"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  return <dialog ref={dialog} aria-labelledby="settings-modal-title" className={styles.dialog}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }} onCancel={onClose}>
+    <form onSubmit={event => { event.preventDefault(); save(); }}>
+      <header>
+        <Gear size={20} color="#ff8da3" />
+        <h2 id="settings-modal-title">{t('Settings', '设置')}</h2>
+        <button type="button" onClick={onClose} aria-label={t('Close settings', '关闭设置')}><X size={18}/></button>
+      </header>
+      <div className={styles.body}>
+        <div>
+          <h3>DeepSeek</h3>
+          <p>{t('Optional for AI editing. Local play, coding and verification work without a key.',
+            '仅在使用 AI 修改游戏时需要。试玩、编写代码和本地验证均无需密钥。')}</p>
         </div>
-
-        {/* Body */}
-        <div className="px-6 py-5 space-y-5">
-          {/* Provider */}
-          <div>
-            <label className="block text-sm font-medium text-panel-text mb-1.5">
-              Provider
-            </label>
-            <select
-              value={settings.provider}
-              onChange={(e) => update('provider', e.target.value)}
-              className="w-full bg-panel-surface border border-panel-border rounded px-3 py-2 text-panel-text text-sm focus:outline-none focus:ring-2 focus:ring-panel-accent/30 focus:border-panel-accent transition-shadow appearance-none cursor-pointer"
-            >
-              <option value="DeepSeek">DeepSeek</option>
-              <option value="OpenAI">OpenAI</option>
-              <option value="Claude">Claude</option>
-            </select>
-          </div>
-
-          {/* API Key */}
-          <div>
-            <label className="block text-sm font-medium text-panel-text mb-1.5">
-              API Key
-            </label>
-            <div className="relative">
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={settings.apiKey}
-                onChange={(e) => update('apiKey', e.target.value)}
-                placeholder="sk-..."
-                className="w-full bg-panel-surface border border-panel-border rounded px-3 py-2 pr-10 text-panel-text text-sm placeholder:text-panel-muted/60 focus:outline-none focus:ring-2 focus:ring-panel-accent/40 focus:border-panel-accent transition-shadow"
-              />
-              <button
-                onClick={() => setShowKey((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-panel-muted hover:text-panel-text transition-colors"
-                aria-label={showKey ? 'Hide API key' : 'Show API key'}
-              >
-                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* GitHub Token */}
-          <div>
-            <label className="block text-sm font-medium text-panel-text mb-1.5">
-              GitHub Token
-            </label>
-            <div className="relative">
-              <input
-                type={showGhToken ? 'text' : 'password'}
-                value={settings.githubToken}
-                onChange={(e) => update('githubToken', e.target.value)}
-                placeholder="ghp_..."
-                className="w-full bg-panel-surface border border-panel-border rounded px-3 py-2 pr-10 text-panel-text text-sm placeholder:text-panel-muted/60 focus:outline-none focus:ring-2 focus:ring-panel-accent/40 focus:border-panel-accent transition-shadow"
-              />
-              <button
-                onClick={() => setShowGhToken((v) => !v)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-panel-muted hover:text-panel-text transition-colors"
-                aria-label={showGhToken ? 'Hide GitHub token' : 'Show GitHub token'}
-              >
-                {showGhToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <p className="text-xs text-panel-muted mt-1">Personal access token with &quot;repo&quot; scope for game publishing.</p>
-          </div>
-
-          {/* Model */}
-          <div>
-            <label className="block text-sm font-medium text-panel-text mb-1.5">
-              Model
-            </label>
-            <input
-              type="text"
-              value={settings.model}
-              onChange={(e) => update('model', e.target.value)}
-              placeholder="deepseek-v4-pro"
-              className="w-full bg-panel-surface border border-panel-border rounded px-3 py-2 text-panel-text text-sm placeholder:text-panel-muted/60 focus:outline-none focus:ring-2 focus:ring-panel-accent/40 focus:border-panel-accent transition-shadow"
-            />
-          </div>
-
-          {/* Base URL */}
-          <div>
-            <label className="block text-sm font-medium text-panel-text mb-1.5">
-              Base URL
-            </label>
-            <input
-              type="text"
-              value={settings.baseUrl}
-              onChange={(e) => update('baseUrl', e.target.value)}
-              placeholder="https://api.deepseek.com"
-              className="w-full bg-panel-surface border border-panel-border rounded px-3 py-2 text-panel-text text-sm placeholder:text-panel-muted/60 focus:outline-none focus:ring-2 focus:ring-panel-accent/40 focus:border-panel-accent transition-shadow"
-            />
+        <div>
+          <label htmlFor="api-key">{t('API key', 'API 密钥')}</label>
+          <div className={styles.secret}>
+            <input id="api-key" autoComplete="off" spellCheck={false} maxLength={512}
+              type={showKey ? 'text' : 'password'} value={settings.apiKey}
+              onChange={e => update('apiKey', e.target.value)} placeholder="sk-…"/>
+            <button type="button" onClick={() => setShowKey(v => !v)}
+              aria-label={showKey ? t('Hide API key', '隐藏 API 密钥') : t('Show API key', '显示 API 密钥')}>
+              {showKey ? <EyeOff size={17}/> : <Eye size={17}/>}
+            </button>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-panel-border">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm text-panel-muted hover:text-panel-text transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-panel-accent rounded hover:bg-panel-accent-hover transition-colors"
-          >
-            <Save className="w-4 h-4" />
-            Save
-          </button>
+        <label>{t('Model', '模型')}
+          <input value={settings.model} maxLength={100} spellCheck={false} placeholder={defaults.defaultModel}
+            onChange={e => update('model', e.target.value)}/>
+        </label>
+        <label>{t('Base URL', '接口地址')}
+          <input value={settings.baseUrl} maxLength={256} spellCheck={false} placeholder={defaults.defaultBaseUrl}
+            onChange={e => update('baseUrl', e.target.value)}/>
+        </label>
+        <div>
+          <label htmlFor="github-token">{t('GitHub token', 'GitHub 令牌')} · {t('Optional', '可选')}</label>
+          <div className={styles.secret}>
+            <input id="github-token" autoComplete="off" spellCheck={false} maxLength={512}
+              type={showGhToken ? 'text' : 'password'} value={settings.githubToken}
+              onChange={e => update('githubToken', e.target.value)} placeholder="ghp_…"/>
+            <button type="button" onClick={() => setShowGhToken(v => !v)}
+              aria-label={showGhToken ? t('Hide GitHub token', '隐藏 GitHub 令牌') : t('Show GitHub token', '显示 GitHub 令牌')}>
+              {showGhToken ? <EyeOff size={17}/> : <Eye size={17}/>}
+            </button>
+          </div>
+          <p>{t('Used for publishing. Leave blank for local projects.', '用于对外发布，本地项目留空即可。')}</p>
+        </div>
+        <div>
+          <label className={styles.remember}>
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/>
+            {t('Remember credentials on this device', '在此设备上记住凭据')}
+          </label>
+          <p>{remember ? t('Stored in plain text in this browser. Use only on a private device.',
+            '凭据以明文保存在浏览器中，仅建议在私人设备上开启。')
+            : t('Keys are kept in this browser tab until it closes.', '密钥仅保存在当前浏览器标签页，关闭后清除。')}</p>
         </div>
       </div>
-    </div>
-  );
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <button type="button" onClick={onClose}>{t('Cancel', '取消')}</button>
+        <button type="submit"><Save size={16}/>{t('Save', '保存')}</button>
+      </footer>
+    </form>
+  </dialog>;
 }

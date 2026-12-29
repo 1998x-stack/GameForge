@@ -39,7 +39,7 @@ function registerSession(sessionId: string, workspacePath: string): WorkspaceSes
   return session;
 }
 
-export async function createWorkspace(sessionId: string): Promise<WorkspaceSession> {
+export async function createWorkspace(sessionId: string, options?: { emptyScripts?: boolean }): Promise<WorkspaceSession> {
   assertSessionId(sessionId);
   evictInactiveSessionRegistrations();
 
@@ -52,7 +52,7 @@ export async function createWorkspace(sessionId: string): Promise<WorkspaceSessi
   // Do not overwrite a previously saved project after process restart.
   const scaffoldExists = await access(path.join(workspacePath, 'agent.md'))
     .then(() => true).catch(() => false);
-  if (!scaffoldExists) await copyScaffoldToWorkspace(workspacePath);
+  if (!scaffoldExists) await copyScaffoldToWorkspace(workspacePath, undefined, options?.emptyScripts);
 
   const gitExists = await access(path.join(workspacePath, '.git'))
     .then(() => true).catch(() => false);
@@ -134,6 +134,7 @@ export async function cleanupStaleWorkspaces(maxAgeMs: number = CONFIG.workspace
 export async function copyScaffoldToWorkspace(
   workspacePath: string,
   template?: string,
+  emptyScripts = false,
 ): Promise<void> {
   await mkdir(path.join(workspacePath, 'scripts'), { recursive: true });
   await mkdir(path.join(workspacePath, 'assets'), { recursive: true });
@@ -143,7 +144,11 @@ export async function copyScaffoldToWorkspace(
     await cp(
       path.join(SCAFFOLD_PATH, dir),
       path.join(workspacePath, dir),
-      { recursive: true, force: true },
+      {
+        recursive: true, force: true,
+        // Local desktop navigation is not part of a generated project.
+        filter: source => !['AGENTS.md', 'INDEX.md', 'DIRECTORY.md'].includes(path.basename(source)),
+      },
     ).catch(() => {});
   }
 
@@ -154,6 +159,8 @@ export async function copyScaffoldToWorkspace(
     ).catch(() => {});
   }
 
+  // Restored projects bring their own exact runtime, including its absence.
+  if (emptyScripts) return;
   await cp(
     path.join(SCAFFOLD_PATH, 'lib', 'utils.js'),
     path.join(workspacePath, 'scripts', 'utils.js'),

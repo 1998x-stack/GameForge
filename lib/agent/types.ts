@@ -73,6 +73,7 @@ export type StreamEvent =
     };
 
 export interface AgentSession {
+  matchesConfig(config: Pick<AgentConfig, 'apiKey' | 'model' | 'baseUrl' | 'githubToken'>): boolean;
   sendMessage(content: string, signal?: AbortSignal): Promise<AgentResponse>;
   sendMessageStream(
     content: string,

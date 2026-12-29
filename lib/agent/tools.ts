@@ -1,4 +1,5 @@
 import { executeAgentLoop, type AgentLoopAction } from '@/lib/agent-loop/service';
+import { editGame } from '@/lib/agent-loop/edit-guard';
 import { executeGameDesignCommand, type GameDesignCommand } from '@/lib/game-design/commands';
 import fs from 'fs';
 import path from 'path';
@@ -284,6 +285,9 @@ function editableFile(file: string, root: string) {
   return target;
 }
 async function writeFileHandler(args: Record<string, unknown>, root: string) {
+  return editGame(root, () => writeProjectFile(args, root));
+}
+function writeProjectFile(args: Record<string, unknown>, root: string) {
   const p = editableFile(String(args.path), root);
   const overwrite = args.overwrite === true;
   if (!overwrite && fs.existsSync(p)) {
@@ -300,9 +304,15 @@ async function writeFileHandler(args: Record<string, unknown>, root: string) {
   return `Successfully wrote ${p}`;
 }
 async function editFileHandler(args: Record<string, unknown>, root: string) {
+  return editGame(root, () => editProjectFile(args, root));
+}
+function editProjectFile(args: Record<string, unknown>, root: string) {
   const p = editableFile(String(args.path), root);
-  const oldStr = String(args.old_str);
-  const newStr = String(args.new_str);
+  const oldStr = args.old_str;
+  const newStr = args.new_str;
+  if (typeof oldStr !== 'string' || !oldStr || typeof newStr !== 'string') {
+    throw new Error('Provide a non-empty old_str and a string new_str');
+  }
   const cur = fs.readFileSync(p, 'utf-8');
 
   // Find ALL occurrences — reject if >1 match
@@ -311,6 +321,7 @@ async function editFileHandler(args: Record<string, unknown>, root: string) {
   while (true) {
     const idx = cur.indexOf(oldStr, searchFrom);
     if (idx === -1) break;
+    if (positions.length >= 20) throw new Error('old_str matched more than 20 times. Include surrounding lines.');
     positions.push(idx);
     searchFrom = idx + 1;
   }
@@ -356,7 +367,7 @@ async function listDirHandler(args: Record<string, unknown>, root: string) {
 }
 async function buildGameHandler(_: Record<string, unknown>, root: string) {
   try {
-    const result = buildGame(root);
+    const result = editGame(root, () => buildGame(root));
     if (result.errors.length > 0) {
       return `BUILD FAILED with ${result.errors.length} error(s):\n${result.errors.map((e, i) => `  ${i + 1}. ${e}`).join('\n')}\n\nFix the errors in scripts/ and call build_game again.`;
     }

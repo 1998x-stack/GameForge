@@ -42,6 +42,14 @@
     {
       "event": "left",
       "key": "ArrowLeft"
+    },
+    {
+      "event": "undo",
+      "key": "z"
+    },
+    {
+      "event": "reset",
+      "key": "r"
     }
   ],
   "stateMachine": {
@@ -88,15 +96,64 @@
       ]
     },
     {
+      "id": "slide",
+      "title": "Slide twice and score a merge",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 180
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 160
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "moves",
+          "value": 2
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 4
+        },
+        {
+          "type": "state-equals",
+          "key": "canUndo",
+          "value": true
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
       "id": "mergeReview",
-      "title": "Review merge rules",
+      "title": "Each tile merges at most once per move",
       "mechanic": "merge",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."
     },
     {
       "id": "terminalReview",
-      "title": "Review terminal rules",
+      "title": "A full board ends play only when no merges remain",
       "mechanic": "terminal",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."

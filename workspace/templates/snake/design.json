@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "snake-starter",
-  "title": "snake Classic",
+  "title": "Snake Classic",
   "genre": "snake",
   "templateVersion": "1.0.0",
   "seed": 20261023,
@@ -38,6 +38,22 @@
     {
       "event": "restart",
       "key": "Enter"
+    },
+    {
+      "event": "turnLeft",
+      "key": "ArrowLeft"
+    },
+    {
+      "event": "turnDown",
+      "key": "ArrowDown"
+    },
+    {
+      "event": "turnRight",
+      "key": "ArrowRight"
+    },
+    {
+      "event": "pause",
+      "key": "p"
     }
   ],
   "stateMachine": {
@@ -90,7 +106,7 @@
     },
     {
       "id": "begin",
-      "title": "Space starts Snake",
+      "title": "Start the game and turn up",
       "mechanic": "movement",
       "mode": "automated",
       "actions": [
@@ -100,7 +116,15 @@
         },
         {
           "type": "wait",
-          "ms": 250
+          "ms": 140
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 380
         }
       ],
       "assertions": [
@@ -110,20 +134,29 @@
           "value": "playing"
         },
         {
+          "type": "state-equals",
+          "key": "direction",
+          "value": "up"
+        },
+        {
+          "type": "state-changed",
+          "key": "headY"
+        },
+        {
           "type": "no-errors"
         }
       ]
     },
     {
       "id": "scoringReview",
-      "title": "Review scoring rules",
+      "title": "Eating food adds 10 points and one segment",
       "mechanic": "scoring",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."
     },
     {
       "id": "collisionReview",
-      "title": "Review collision rules",
+      "title": "Hitting a wall ends the run. Restart resets the score",
       "mechanic": "collision",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."

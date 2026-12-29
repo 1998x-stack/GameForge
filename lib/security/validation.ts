@@ -72,7 +72,8 @@ export function validateWorkspacePath(userPath: string, workspaceRoot: string, f
     let current = root;
     for (const segment of path.relative(root, resolved).split(path.sep).filter(Boolean)) {
       current = path.join(current, segment);
-      if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) {
+      // existsSync follows links and reports a dangling symlink as absent.
+      if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
         throw new Error('Writing through symbolic links is not allowed');
       }
     }

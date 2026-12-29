@@ -1,18 +1,18 @@
 # GameForge · AI-Native 游戏研发与测试平台
 
-> 从需求到可复现的浏览器验收，保留测试证据，交由创作者审核。
->
-> [工程交接](docs/gameforge-handoff.md) · [下一阶段实施规格](docs/gameforge-next.md) · [产品规格与实现计划](docs/gameforge.md) · [Projects 设计](docs/projects.md)
+[本地分阶段验收记录](docs/local-delivery.md) · [3D 关卡指南](docs/threejs-scene-studio.md) · [启动和备份指南](docs/deployment.md) · [工作流说明](docs/gameforge.md) · [Docker 验证](docs/stage-4.0-isolated-execution.md)
 
-**Local walkthrough** — Run `npm ci`, `npx playwright install chromium` and `npm run dev` from a clean checkout. Open Projects → New game → Create draft. In Forge, choose Load design → Build & verify locally. Check the game in Game Preview before accepting. This path uses no provider key. Development with DeepSeek requires credentials and can incur charges. Keep the Node process running for background work.
+**本地体验**　打开试玩大厅，任选一款游戏，点击「用此模板创作」生成独立草稿。修改代码后选择「保存并验证」，查看自动测试报告、试玩验证版、核对手动检查项，再决定是否验收。通过验证的 2D 构建可回看源码、载入旧代码或另存草稿。游戏可导出为 HTML 或 ZIP。以上操作无需模型密钥。项目访问权限与当前浏览器的 Cookie 绑定。
 
-**本地体验** — 在 Projects 新建项目，在 Forge 加载设计并选择本地构建验收。测试结果和手动检查项分开显示。查看预览后再决定接受或恢复源码。项目列表依赖当前浏览器的访问凭证。
+**3D 关卡**　启动本地服务后打开[晶体接力](http://127.0.0.1:3000/?play=crystal)。收齐三枚晶体，到达发光终点。点击「用此模板创作」后，可切到「俯视图」检查路径，编辑关卡、试玩并构建。浏览器需支持 WebGL 2 和导入映射。ZIP 内的 `scene3d.json` 可重新导入编辑。
+
+**Local walkthrough**　Play a starter and choose **Use this template**. Edit the code, save and verify it in Chromium, then play the tested build and review the evidence before accepting. Verified 2D snapshots support code recovery and copying to an independent draft. The Three.js editor builds local, offline-playable levels. Only AI requests require provider credentials and may incur charges.
 
 <p align="center">
   <img src="https://img.shields.io/github/stars/1998x-stack/ai-game?style=for-the-badge&color=e94560" alt="Stars">
   <img src="https://img.shields.io/github/license/1998x-stack/ai-game?style=for-the-badge&color=0f3460" alt="License">
   <img src="https://img.shields.io/badge/Next.js-14.2-black?style=for-the-badge&logo=next.js" alt="Next.js">
-  <img src="https://img.shields.io/badge/TypeScript-5.4-3178c6?style=for-the-badge&logo=typescript" alt="TypeScript">
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=for-the-badge&logo=typescript" alt="TypeScript">
   <img src="https://img.shields.io/badge/DeepSeek-API-4d6bfe?style=for-the-badge" alt="DeepSeek">
   <img src="https://img.shields.io/badge/Playwright-45ba4b?style=for-the-badge&logo=playwright" alt="Playwright">
 </p>
@@ -22,9 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square" alt="Build">
   <img src="https://github.com/1998x-stack/ai-game/actions/workflows/ci.yml/badge.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/tools-11-brightgreen?style=flat-square" alt="Tools">
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs">
 </p>
 
@@ -85,8 +83,8 @@ The same versioned game can be downloaded more than once without rebuilding:
 
 - **HTML:** a single browser-playable game file.
 - **ZIP:** the HTML game, a version manifest, and usage instructions.
-- **Three.js 3D:** exported HTML embeds Three.js r180 (no runtime CDN); open
-  the downloaded file locally in a current WebGL-capable browser.
+- **Three.js 3D** embeds Three.js r180. Open the file locally in a browser with
+  WebGL 2 and import maps. New ZIP versions include the editable scene and license.
 - **2D Agent games:** scripts and registered assets are embedded, but custom
   runtime network requests are not automatically bundled.
 
@@ -98,16 +96,27 @@ See [Game download architecture and API](docs/downloadable-game-builds.md).
 
 ## 🚀 Quick Start
 
+Use Node.js 22.13 or newer, npm and Git. From a fresh checkout run
+
 ```bash
-git clone https://github.com/1998x-stack/ai-game.git
-cd ai-game
-npm install
-npm run dev
-# Open http://localhost:3000
-# Configure your DeepSeek API Key → Start creating games
+npm ci
+npx playwright install chromium
+npm run dev -- -H 127.0.0.1
 ```
 
-**Prerequisites**: Node.js 18+ | [DeepSeek API Key](https://platform.deepseek.com/)
+Open [GameForge](http://127.0.0.1:3000/). Use trusted code in development. The standard verifier creates disposable projects and a separate Next build directory, so it can run alongside the development server.
+
+```bash
+npm run test:all
+# Include the production approval, image isolation and takeover checks
+docker build -f sandbox/Dockerfile -t gameforge-sandbox:local .
+export AI_GAME_SANDBOX_IMAGE="$(docker image inspect --format '{{.Id}}' gameforge-sandbox:local)"
+npm run test:all -- --require-docker
+# Repeat production restarts and competing-worker recovery 100 times each
+npm run test:all -- --stress
+```
+
+Production requires a persistent session signing secret, writable local storage and an immutable local Docker worker for verification. Back up both `user_space/` and `.gameforge/` with the service stopped. A browser cookie still controls access. See [deployment and recovery](docs/deployment.md).
 
 ---
 
@@ -149,13 +158,13 @@ npm run dev
 | Layer | Technology |
 |---|---|
 | Framework | Next.js 14 (App Router) |
-| Language | TypeScript 5.4 |
+| Language | TypeScript 5.x |
 | Styling | Tailwind CSS 3.4 |
 | Agent SDK | DeepSeek API (OpenAI-compatible) |
 | Testing | Playwright (headless Chromium) |
-| Game Engine | Pure HTML5 Canvas + JavaScript |
-| Sandbox | iframe `allow-scripts` |
-| Persistence | JSONL files + in-memory Map |
+| Game Engine | HTML5 Canvas + JavaScript and Three.js r180 |
+| Sandbox | iframe `allow-scripts` and an isolated Docker test worker in production |
+| Persistence | SQLite WAL for Forge jobs and snapshots, file-backed projects and JSONL chats |
 
 ### Agent Tool Registry (15 tools)
 

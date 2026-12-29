@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import fs from 'fs';
 import { CONFIG } from '@/lib/config';
 import { validateWorkspacePath } from '@/lib/security/validation';
-import { readBuildDownload, readLatestBuild, storeBuildArtifact } from '@/lib/build/artifacts';
+import { activateCandidate, readBuildDownload, readLatestBuild, storeBuildArtifact } from '@/lib/build/artifacts';
+import { trackBuild } from '@/lib/build/attempts';
+import { currentStore, execution, fenced, projectKey, store } from './job-store';
+import { imageReference, sandboxMode } from '@/lib/sandbox/runner';
 import { parse } from 'acorn';
-import { parseGameDesignDocument } from '@/lib/game-design/gdd';
-import { compileGameDesign } from '@/lib/game-design/compiler';
+import { inputsDigest, loadDesign, snapshotVersion } from './versions';
 import type { GameTestContract } from '@/lib/runtime/game-contract';
 import type { QualityReport } from '@/lib/runtime/quality-evaluator';
 import {
@@ -17,7 +19,7 @@ import {
 export interface LoopDriver {
   generate(input: { goal: string; current: string; design: string; failure: string;
     attempt: number; signal?: AbortSignal }): Promise<{ source: string; tokens: number }>;
-  build(): Promise<{ success: boolean; errors: string[]; html: string; buildId?: string }>;
+  build(): Promise<{ success: boolean; errors: string[]; html: string; buildId?: string; staged?: boolean }>;
   test(html: string, contract: GameTestContract): Promise<{
     report: Pick<QualityReport,'status'|'runId'|'contractSha256'>; reportPath: string;
     summary: string;
@@ -28,6 +30,13 @@ export interface LoopStartOptions {
   maxAttempts?: number;
   tokenBudget?: number;
   durationMinutes?: number;
+  verifyOnly?: boolean;
+}
+
+export function runnerIdentity() {
+  return sandboxMode() === 'required'
+    ? 'docker:' + sha256(imageReference(process.env.AI_GAME_SANDBOX_IMAGE))
+    : 'development-chromium';
 }
 function bounded(value: number | undefined, fallback: number, min: number, max: number) {
   const result = value ?? fallback;
@@ -36,53 +45,11 @@ function bounded(value: number | undefined, fallback: number, min: number, max: 
   }
   return result;
 }
-export function loadDesign(root: string): { serialized: string; contract: GameTestContract } {
-  const filename = validateWorkspacePath('game.design.json', root, true);
-  if (!fs.existsSync(filename) || !fs.lstatSync(filename).isFile() || fs.statSync(filename).size > CONFIG.forge.maxDesignBytes) {
-    throw new Error('An existing, bounded game.design.json is required');
-  }
-  const document = parseGameDesignDocument(JSON.parse(fs.readFileSync(filename, 'utf8')));
-  const compiled = compileGameDesign(document);
-  if (!compiled.contract) throw new Error('GDD has no automated acceptance tests');
-  const contract = compiled.contract;
-  // Each advance is intended to complete within the 30s agent tool timeout.
-  if (contract.scenarios.length > 2 ||
-      contract.scenarios.reduce((ms, s) => ms + s.actions.reduce(
-        (sum, a) => sum + (a.type === 'wait' ? a.ms :
-          a.type === 'key' ? (a.holdMs ?? 0) : 0), 0), 0) > 6_000 ||
-      contract.scenarios.some(s => s.actions.length > 12)) {
-    throw new Error('Stage 2.3 requires <=2 scenarios, <=12 actions each, <=6000ms waits/holds');
-  }
-  return { serialized: JSON.stringify(document), contract };
-}
-// Match the exact top-level inputs consumed by the Canvas packager.
-export function inputsDigest(root: string): string {
-  const entries: [string, string][] = [];
-  let assetBytes = 0;
-  for (const folder of ['scripts', 'assets']) {
-    const dir = validateWorkspacePath(folder, root, true);
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir).sort()) {
-      if (folder === 'scripts' && !name.endsWith('.js')) continue;
-      const key = folder + '/' + name;
-      const file = validateWorkspacePath(key, root, true);
-      const stat = fs.lstatSync(file);
-      if (stat.isDirectory() && folder === 'assets') continue;
-      if (!stat.isFile() || stat.size > (folder === 'scripts' ? CONFIG.build.maxScriptBytes : CONFIG.build.maxAssetBytes)) {
-        throw new Error('Invalid build input');
-      }
-      if (folder === 'assets') {
-        assetBytes += stat.size;
-        if (assetBytes > CONFIG.build.maxTotalAssetBytes) throw new Error('Asset budget exceeded');
-      }
-      entries.push([key, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')]);
-    }
-  }
-  return sha256(JSON.stringify([loadDesign(root).serialized, entries]));
-}
-
-function checkedHtml(root: string, s: LoopState) {
-  if (!s.buildId || inputsDigest(root) !== s.inputsSha || readLatestBuild(root)?.buildId !== s.buildId) {
+function checkedHtml(root: string, s: LoopState, inputs = inputsDigest(root)) {
+  const latest = readLatestBuild(root)?.buildId ?? null;
+  if (!s.buildId || inputs !== s.inputsSha ||
+      (s.runner && s.runner !== runnerIdentity()) ||
+      (latest !== s.buildId && !(s.staged && latest === s.previousBuildId))) {
     throw new Error('Build inputs or current build changed. Verify again.');
   }
   const html = readBuildDownload(root, s.buildId, 'html').content.toString('utf8');
@@ -126,7 +93,10 @@ export function beginLoop(root: string, options: LoopStartOptions): LoopState {
     schemaVersion: 1, id: crypto.randomUUID(), phase: 'planning',
     goal: options.goal.trim(), createdAt: new Date(now).toISOString(),
     deadlineAt: new Date(now + durationMinutes * 60_000).toISOString(),
-    attempt: 0, maxAttempts, modelCalls: 0, maxModelCalls: maxAttempts,
+    attempt: 0, maxAttempts, modelCalls: 0, maxModelCalls: options.verifyOnly ? 0 : maxAttempts,
+    verifyOnly: options.verifyOnly === true,
+    acceptedBuildId: existing?.acceptedBuildId,
+    initialInputsSha: inputsDigest(root, true), runner: runnerIdentity(),
     tokensUsed: 0, tokenBudget, baselineSha: sha256(baseline),
     activeSha: sha256(baseline), events: [],
   };
@@ -137,7 +107,8 @@ export function beginLoop(root: string, options: LoopStartOptions): LoopState {
   return state;
 }
 function failHuman(root: string, s: LoopState, reason: string): LoopState {
-  s.lastFailure = reason.slice(0, 400);
+  const warning = 'A provider charge may have occurred. Check usage before trying again. ';
+  s.lastFailure = ((s.generationReserved && !/charge/i.test(reason) ? warning : '') + reason).slice(0, 400);
   appendLoopEvent(s, 'needs-human', s.lastFailure);
   saveLoopState(root, s);
   return s;
@@ -153,11 +124,18 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
   const s = loadLoopState(root);
   if (!s) throw new Error('No saved loop. Start one first.');
   if (isTerminal(s.phase) || s.phase === 'awaiting-approval') return s;
-  if (!assertNoExternalEdits(root, s)) return s;
+  const key = projectKey(root);
+  const saved = s.generationReserved ? currentStore()?.candidate(key, s) : undefined;
+  const wroteCandidate = saved && sha256(readLoopSource(root)) === sha256(saved.source);
+  if (!wroteCandidate && !assertNoExternalEdits(root, s)) return s;
   if (signal?.aborted) return failHuman(root, s, 'Operation was cancelled');
   if (Date.now() > Date.parse(s.deadlineAt)) return failHuman(root, s, 'Run deadline exceeded');
 
   try {
+    if (s.runner && runnerIdentity() !== s.runner) return failHuman(root, s, 'Test runner changed. Verify again.');
+    if (s.initialInputsSha && inputsDigest(root, true) !== s.initialInputsSha) {
+      return failHuman(root, s, 'Design, supporting scripts or assets changed during this run. Verify again.');
+    }
     switch (s.phase) {
       case 'planning': {
         const { contract } = loadDesign(root);
@@ -170,10 +148,10 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
           appendLoopEvent(s, 'building', 'Verify saved source without generation');
           break;
         }
-        if (s.generationReserved) {
-          return failHuman(root, s, 'Interrupted generation detected after restart; no hidden model retry');
+        if (s.generationReserved && !saved) {
+          return failHuman(root, s, 'Interrupted generation. A charge may have occurred. Check provider usage before starting a new run.');
         }
-        if (s.modelCalls >= s.maxModelCalls || s.tokensUsed >= s.tokenBudget) {
+        if (!saved && (s.modelCalls >= s.maxModelCalls || s.tokensUsed >= s.tokenBudget)) {
           return failHuman(root, s, 'Model/token budget exhausted');
         }
         const { serialized, contract } = loadDesign(root);
@@ -182,22 +160,29 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         }
         // Reserve a call before invoking the model, so a crash cannot repeat an
         // unmetered model call automatically on recovery.
-        s.modelCalls++;
-        s.attempt++;
-        s.generationReserved = true;
-        appendLoopEvent(s, 'generating', 'Reserved model call ' + s.modelCalls);
-        saveLoopState(root, s);
-        const output = await driver.generate({
-          goal: s.goal, design: serialized, current: readLoopSource(root),
-          failure: s.lastFailure || '', attempt: s.attempt, signal,
-        });
+        let output = saved;
+        if (!output) {
+          s.modelCalls++;
+          s.attempt++;
+          s.generationReserved = true;
+          appendLoopEvent(s, 'generating', 'Reserved model call ' + s.modelCalls);
+          saveLoopState(root, s);
+          output = await driver.generate({
+            goal: s.goal, design: serialized, current: readLoopSource(root),
+            failure: s.lastFailure || '', attempt: s.attempt, signal,
+          });
+        }
         if (!Number.isSafeInteger(output.tokens) || output.tokens < 1 ||
-            output.tokens > s.tokenBudget - s.tokensUsed) {
+            output.tokens > s.tokenBudget - s.tokensUsed ||
+            Buffer.byteLength(output.source) > CONFIG.forge.maxSourceBytes) {
           return failHuman(root, s, 'Invalid model usage or token budget exceeded');
+        }
+        const { source, tokens } = output;
+        if (!saved && execution.getStore()) {
+          fenced(root, () => store().rememberCandidate(key, s, source, tokens));
         }
         s.tokensUsed += output.tokens;
         s.generationReserved = false;
-        saveLoopState(root, s);
         if (signal?.aborted) return failHuman(root, s, 'Operation was cancelled after generation');
         if (Date.now() > Date.parse(s.deadlineAt)) return failHuman(root, s, 'Run deadline exceeded');
         try {
@@ -208,21 +193,32 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
           break;
         }
         // A model cannot change arbitrary files: only a checked JS replacement.
-        if (!assertNoExternalEdits(root, s)) return s;
-        writeLoopSource(root, output.source);
-        s.activeSha = sha256(output.source);
-        appendLoopEvent(s, 'building', 'Generated valid JavaScript; next build');
-        break;
+        return fenced(root, () => {
+          if (!wroteCandidate && !assertNoExternalEdits(root, s)) return s;
+          if (s.initialInputsSha && inputsDigest(root, true) !== s.initialInputsSha) {
+            return failHuman(root, s, 'Inputs changed during generation. Source was not replaced.');
+          }
+          if (!wroteCandidate) writeLoopSource(root, source);
+          s.activeSha = sha256(source);
+          appendLoopEvent(s, 'building', saved ? 'Recovered saved generation without a new model call' : 'Generated valid JavaScript; next build');
+          saveLoopState(root, s);
+          return s;
+        });
       }
       case 'building': {
         s.buildId = s.inputsSha = s.htmlSha = s.reportId = s.reportPath = s.reportSha = undefined;
         const inputs = inputsDigest(root);
+        const previous = fs.existsSync(validateWorkspacePath('output/latest.json', root, true))
+          ? readLatestBuild(root)?.buildId ?? null : null;
         const build = await driver.build();
         if (build.success) {
+          s.staged = !build.buildId || !!build.staged;
+          s.previousBuildId = previous;
           s.inputsSha = inputs;
           s.htmlSha = sha256(build.html);
           // In-memory drivers can supply raw HTML without a persisted archive.
-          s.buildId = build.buildId ?? storeBuildArtifact(root, build.html, '2d').buildId;
+          s.buildId = build.buildId ?? fenced(root, () =>
+            storeBuildArtifact(root, build.html, '2d', crypto.randomUUID(), false).buildId);
         }
         s.lastFailure = build.success ? undefined : (build.errors.join('; ').slice(0, 400) || 'Build failed');
         if (build.success) {
@@ -251,8 +247,7 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         if (s.buildId) {
           s.tests = [...(s.tests ?? []), { reportId: s.reportId, buildId: s.buildId, status: result.report.status }];
         }
-        if (result.report.status === 'passed' && (fs.existsSync(validateWorkspacePath('output/index.html', root, true)) ||
-            result.reportPath === 'output/playtests/' + s.reportId + '.json')) {
+        if (result.report.status === 'passed') {
           s.reportSha = reportDigest(root, s);
         }
         s.lastFailure = result.report.status === 'passed' ? undefined :
@@ -262,7 +257,27 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
       }
       case 'reviewing': {
         if (!s.lastFailure) {
-          appendLoopEvent(s, 'awaiting-approval', 'Tests passed; human must approve, no automatic publish');
+          return fenced(root, () => {
+            if (!s.reportSha || s.reportSha !== reportDigest(root, s)) {
+              return failHuman(root, s, 'Test evidence changed before review. Verify again.');
+            }
+            // Read and hash the same bytes that are kept for editing this version.
+            const snapshot = snapshotVersion(root, s);
+            checkedHtml(root, s, snapshot.inputsSha);
+            if (execution.getStore()) store().saveVersion(projectKey(root), snapshot);
+            if (s.staged) {
+              trackBuild(root, () => {
+                activateCandidate(root, s.buildId!);
+                return { success: true, buildId: s.buildId };
+              });
+              s.staged = false;
+            }
+            appendLoopEvent(s, 'awaiting-approval', 'Tests passed; human must approve, no automatic publish');
+            saveLoopState(root, s);
+            return s;
+          });
+        } else if (s.verifyOnly) {
+          return failHuman(root, s, 'Verification failed. ' + s.lastFailure);
         } else if (s.lastFailure.startsWith('incomplete:')) {
           return failHuman(root, s, 'Unreliable test environment: ' + s.lastFailure);
         } else if (s.modelCalls >= s.maxModelCalls || s.tokensUsed >= s.tokenBudget) {
@@ -290,17 +305,18 @@ export function finishLoop(root: string, action: 'approve'|'cancel'): LoopState 
     if (!assertNoExternalEdits(root, s)) return s;
     try {
       const html = checkedHtml(root, s);
-      if (!s.reportId || s.lastFailure ||
-          (s.reportPath === 'output/playtests/' + s.reportId + '.json' && !s.reportSha) ||
-          (s.reportSha && reportDigest(root, s) !== s.reportSha)) {
+      if (!s.buildId || s.staged || !s.reportId || s.lastFailure || !s.reportSha ||
+          reportDigest(root, s) !== s.reportSha) {
         throw new Error('Missing or changed test evidence');
       }
+      readBuildDownload(root, s.buildId, 'zip');
       const preview = validateWorkspacePath('output/index.html', root, true);
-      if ((s.reportSha || fs.existsSync(preview)) && (!fs.lstatSync(preview).isFile() || fs.statSync(preview).size > CONFIG.build.maxHtmlBytes ||
-          fs.readFileSync(preview, 'utf8') !== html)) throw new Error('Preview changed');
+      if (!fs.lstatSync(preview).isFile() || fs.statSync(preview).size > CONFIG.build.maxHtmlBytes ||
+          fs.readFileSync(preview, 'utf8') !== html) throw new Error('Preview changed');
     } catch {
       return failHuman(root, s, 'Build, source or test evidence changed. Verify again.');
     }
+    s.acceptedBuildId = s.buildId;
     appendLoopEvent(s, 'accepted', 'User-approved verified game source');
   } else {
     if (s.phase === 'accepted') throw new Error('Approved runs cannot be cancelled');

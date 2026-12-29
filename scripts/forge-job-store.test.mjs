@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
-import { VerifyJobStore } from '../lib/agent-loop/job-store.mjs';
+import { VerifyJobStore } from '../lib/agent-loop/durable-job-store.mjs';
 
 const inputSha = 'a'.repeat(64);
 const contractSha = 'b'.repeat(64);

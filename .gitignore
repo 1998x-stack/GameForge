@@ -27,6 +27,8 @@ next-env.d.ts
 
 # user-generated content (runtime)
 user_space/
+.gameforge/
+/local-exports/
 
 # IDE
 .vscode/

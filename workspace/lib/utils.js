@@ -901,3 +901,153 @@ export class SeededRandom {
 
     reset() { this.state = this.seed; }
 }
+
+// Offline games follow browser language. The studio can change the display
+// language without reloading the iframe or restarting a game in progress.
+export function starterText(english, chinese) {
+    return document.documentElement.lang.startsWith('zh') ? chinese : english;
+}
+
+// Opt in from a starter game. The controls travel with both HTML and ZIP builds.
+// Input stays inside the sandbox. No access to the parent document is needed.
+export function installGameControls(game, keys) {
+    const { canvas } = game;
+    const nav = document.createElement('nav');
+    if (!document.documentElement.lang) document.documentElement.lang = /^zh/i.test(navigator.language) ? 'zh-CN' : 'en';
+    const stage = document.createElement('main');
+    stage.className = 'playfield';
+    canvas.before(stage);
+    stage.append(canvas);
+    document.body.append(nav);
+    document.body.classList.add('arcade');
+    const style = document.createElement('style');
+    style.textContent = `
+        .arcade { height:100dvh; display:flex; flex-direction:column; align-items:center;
+            background:#0b0d13; color:#f3f6ff; overscroll-behavior:none; user-select:none; }
+        .arcade .playfield { width:100%; flex:1; min-width:0; min-height:0; display:grid;
+            grid-template: minmax(0,1fr)/minmax(0,1fr); place-items:center; }
+        .arcade canvas { touch-action:none; }
+        .arcade nav { display:none; box-sizing:border-box; gap:6px; width:min(100%,540px);
+            padding:8px 9px max(12px, env(safe-area-inset-bottom)); }
+        .arcade button { font:600 15px/1 -apple-system, sans-serif; color:inherit;
+            background:#212634; border:1px solid #3a4153; border-radius:12px;
+            box-shadow:0 3px 0 #151721; flex:1; min-width:0; height:50px; padding:0 3px;
+            touch-action:none; -webkit-tap-highlight-color:transparent; }
+        .arcade button[data-key=Space] { color:#0a251e; background:#6de7bd; border-color:#87ebcd; }
+        .arcade button[data-key^=Arrow] { font-size:21px; }
+        .arcade button:active { transform:translateY(2px); filter:brightness(1.3); }
+        @media (pointer:coarse), (hover:none) { .arcade nav { display:flex; } }
+        @media (orientation:landscape) and (max-height:500px) {
+          .arcade { flex-direction:row; }
+          .arcade nav { flex-direction:column; width:76px; max-height:100%; }
+          .arcade button { min-height:30px; flex-basis:44px; }
+        }`;
+    document.head.append(style);
+    const fit = () => {
+        const scale = Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height, 1.6);
+        if (scale > 0) {
+            canvas.style.width = Math.floor(canvas.width * scale) + 'px';
+            canvas.style.height = Math.floor(canvas.height * scale) + 'px';
+        }
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    window.addEventListener('resize', fit);
+    const send = (code, down) => document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {
+        code, key: code === 'Space' ? ' ' : code.replace(/^Key/, ''), bubbles: true, cancelable: true
+    }));
+    const held = new Set();
+    const release = code => {
+        if (held.delete(code)) send(code, false);
+    };
+    const blur = () => {
+        held.forEach(release);
+        for (const [key] of keys) if (game.input.isDown(key)) send(key, false);
+    };
+    window.addEventListener('blur', blur);
+    const escape = event => {
+        if (event.isTrusted && event.key === 'Escape' && !event.repeat &&
+            !event.defaultPrevented && window.parent !== window) {
+            window.parent.postMessage({ type: 'game-escape' }, '*');
+        }
+    };
+    window.addEventListener('keydown', escape);
+    for (const [code, text, name = text] of keys) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.key = code;
+        button.onpointerdown = event => {
+            event.preventDefault();
+            button.setPointerCapture(event.pointerId);
+            held.add(code);
+            send(code, true);
+        };
+        button.onpointerup = button.onpointercancel = button.onlostpointercapture = () => release(code);
+        button.onclick = event => {
+            if (event.detail === 0) { send(code, true); send(code, false); }
+        };
+        nav.append(button);
+    }
+    const names = {
+        Start: '开始', Serve: '发球', Drop: '落下', Pause: '暂停', Undo: '撤销', Reset: '重置',
+        Left: '向左', Right: '向右', Up: '向上', Down: '向下', Rotate: '旋转'
+    };
+    function translate() {
+        nav.setAttribute('aria-label', starterText('Touch controls', '触屏控制'));
+        keys.forEach(([, text, name = text], i) => {
+            nav.children[i].textContent = starterText(text, names[text] || text);
+            nav.children[i].setAttribute('aria-label', starterText(name, names[name] || name));
+        });
+    }
+    translate();
+    const property = 'bestScore' in game ? 'bestScore' : 'highScore';
+    let reported = null;
+    game.updateBest = () => {
+        if (game.score > game[property]) game[property] = game.score;
+        if (reported !== null && game.score > reported && Number.isSafeInteger(game.score)) {
+            reported = game.score;
+            window.parent.postMessage({ type: 'game-score', score: reported }, '*');
+        }
+    };
+    const preferences = event => {
+        if (window.parent === window || event.source !== window.parent ||
+            event.data?.type !== 'game-preferences') return;
+        const { language, best } = event.data;
+        if (language === 'zh-CN' || language === 'en') {
+            document.documentElement.lang = language;
+            translate();
+        }
+        // Only Quick Play opts into score updates. Standalone exports and
+        // project previews continue to use their own storage.
+        if (Number.isSafeInteger(best) && best >= 0) {
+            reported = Math.max(reported || 0, best);
+            game[property] = Math.max(game.score, best);
+            game.updateBest();
+        }
+    };
+    window.addEventListener('message', preferences);
+    // A short tap on the canvas starts or restarts without a hardware keyboard.
+    const tapped = event => {
+        const code = keys.some(([key]) => key === 'Space') ? 'Space' : 'KeyR';
+        if (event.pointerType !== 'touch') return;
+        if (!['menu', 'gameover', 'win'].includes(game.state) && !(game.state === 'won' && code === 'Space')) return;
+        send(code, true);
+        send(code, false);
+    };
+    canvas.addEventListener('pointerup', tapped);
+    fit();
+    return () => {
+        blur();
+        observer.disconnect();
+        window.removeEventListener('resize', fit);
+        window.removeEventListener('blur', blur);
+        window.removeEventListener('keydown', escape);
+        window.removeEventListener('message', preferences);
+        delete game.updateBest;
+        canvas.removeEventListener('pointerup', tapped);
+        nav.remove();
+        style.remove();
+        stage.replaceWith(canvas);
+        document.body.classList.remove('arcade');
+    };
+}

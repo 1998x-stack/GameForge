@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Settings, FolderOpen, Loader2, ChevronDown, ChevronRight, Copy, Check, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
+import { useLanguage } from './Language';
+import { Send, Square, Loader2, ChevronDown, ChevronRight, Copy, Check, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
 
 export interface ToolCall {
   name: string;
@@ -28,28 +29,32 @@ export interface ChatMessage {
 interface Props {
   messages: ChatMessage[];
   onSend: (message: string) => void;
+  onStop: () => void;
   onOpenSettings: () => void;
-  onNewGame: () => void;
+  configured: boolean;
+  visible: boolean;
   isGenerating: boolean;
+  blocked?: string;
   sessionId: string;
   todoUpdate?: TodoUpdate | null;
 }
 
-const examplePrompts = [
-  'Make a snake game',
-  'Create a space shooter',
-  'Build a puzzle game',
-];
-
 export default function ChatPanel({
   messages,
   onSend,
+  onStop,
   onOpenSettings,
-  onNewGame,
-  isGenerating,
+  configured, visible,
+  isGenerating, blocked,
   sessionId,
   todoUpdate,
 }: Props) {
+  const t = useLanguage();
+  const examplePrompts = [
+    t('Make a snake game', '制作一款贪吃蛇游戏'),
+    t('Create a space shooter', '制作一款太空射击游戏'),
+    t('Build a puzzle game', '制作一款解谜游戏'),
+  ];
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -68,17 +73,18 @@ export default function ChatPanel({
       ta.style.height = 'auto';
       ta.style.height = Math.min(ta.scrollHeight, 160) + 'px';
     }
-  }, [input]);
+  }, [input, visible]);
 
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
-    if (!trimmed || isGenerating) return;
+    if (!trimmed || isGenerating || blocked) return;
+    if (!configured) return onOpenSettings();
     setInput('');
     onSend(trimmed);
-  }, [input, isGenerating, onSend]);
+  }, [input, isGenerating, blocked, onSend, configured, onOpenSettings]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
@@ -295,43 +301,17 @@ export default function ChatPanel({
     return elements.length > 0 ? <>{elements}</> : null;
   };
 
-  // Auto-focus input when not generating
   useEffect(() => {
-    if (!isGenerating) {
-      textareaRef.current?.focus();
-    }
-  }, [isGenerating]);
+    if (visible) textareaRef.current?.focus();
+  }, [visible]);
 
   return (
     <div className="flex flex-col h-full bg-panel-bg">
-      {/* Header */}
-      <header className="flex items-center justify-between px-4 py-3 border-b border-panel-border shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded bg-gradient-to-br from-panel-accent to-orange-500 flex items-center justify-center text-xs font-bold text-white">
-            GF
-          </div>
-          <h1 className="text-sm font-semibold text-panel-text tracking-tight">
-            GameForge
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={onNewGame}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-panel-muted hover:text-panel-text hover:bg-white/5 rounded transition-colors"
-            aria-label="Back to Projects"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            Projects
-          </button>
-          <button
-            onClick={onOpenSettings}
-            className="p-1.5 text-panel-muted hover:text-panel-text hover:bg-white/5 rounded transition-colors"
-            aria-label="Open settings"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </div>
+      <header className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <h2 className="text-sm font-semibold">{t('AI assistant', 'AI 助手')} · DeepSeek</h2>
+        {!configured && <button onClick={onOpenSettings} className="text-sm text-rose-300">
+          {t('Set API key', '配置密钥')}
+        </button>}
       </header>
 
       {sessionId && (
@@ -355,7 +335,7 @@ export default function ChatPanel({
       >
         {messages.length === 0 ? (
           /* Empty state */
-          <div className="flex flex-col items-center justify-center h-full text-center px-4">
+          <div className="flex flex-col items-center justify-center min-h-full text-center px-4">
             <div className="w-16 h-16 rounded-full bg-panel-surface border border-panel-border flex items-center justify-center mb-4">
               <svg
                 className="w-8 h-8 text-panel-muted"
@@ -371,16 +351,17 @@ export default function ChatPanel({
                 />
               </svg>
             </div>
-            <p className="text-sm text-panel-text mb-1">What would you like to create?</p>
+            <p className="text-sm text-panel-text mb-1">{t('What would you like to create?', '想制作什么游戏？')}</p>
             <p className="text-xs text-panel-muted mb-4">
-              Describe a game and I&apos;ll build it for you
+              {t('Describe a change or try one of these ideas. Sending uses your API credits.',
+                '描述你希望的修改，或从下面的想法开始。发送将消耗你的 API 额度。')}
             </p>
 
             <div className="space-y-2 w-full max-w-[240px]">
               {examplePrompts.map((prompt) => (
                 <button
                   key={prompt}
-                  onClick={() => onSend(prompt)}
+                  onClick={() => { setInput(prompt); textareaRef.current?.focus(); }}
                   disabled={isGenerating}
                   className="w-full text-left px-3 py-2 rounded border border-panel-border bg-panel-surface/50 text-xs text-panel-muted hover:text-panel-text hover:border-panel-accent/30 hover:bg-panel-surface transition-all"
                 >
@@ -474,7 +455,7 @@ export default function ChatPanel({
               <div className="flex items-center gap-2 text-sm text-panel-muted">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span className="inline-flex">
-                  Generating your game
+                  {t('Generating your game', '正在生成游戏')}
                   <span className="inline-flex overflow-hidden ml-0.5">
                     <span className="animate-[bounce_1.4s_infinite_.0s]">.</span>
                     <span className="animate-[bounce_1.4s_infinite_.2s]">.</span>
@@ -489,26 +470,29 @@ export default function ChatPanel({
 
       {/* Input */}
       <div className="shrink-0 border-t border-panel-border px-4 py-3">
+        {blocked && <p role="status" className="text-sm text-amber-200 mb-2">{blocked}</p>}
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea
               ref={textareaRef}
+              aria-label={t('Message', '消息')}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Describe the game you want to create..."
+              placeholder={t('Describe the game or a change…', '描述游戏或想做的修改…')}
               rows={1}
               disabled={isGenerating}
               className="w-full resize-none bg-panel-surface border border-panel-border rounded-xl px-4 py-2.5 pr-11 text-sm text-panel-text placeholder:text-panel-muted/60 focus:outline-none focus:ring-2 focus:ring-panel-accent/30 focus:border-panel-accent transition-shadow disabled:opacity-40"
             />
             <button
-              onClick={handleSend}
-              disabled={!input.trim() || isGenerating}
+              onClick={isGenerating ? onStop : handleSend}
+              disabled={!isGenerating && (!input.trim() || !!blocked)}
               className="absolute right-1.5 bottom-1.5 p-1.5 rounded-lg bg-panel-accent text-white hover:bg-panel-accent-hover disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              aria-label="Send message"
+              aria-label={isGenerating ? t('Stop generation', '停止生成') : t('Send message', '发送消息')}
+              title={isGenerating ? t('Stop generation', '停止生成') : t('Send message', '发送消息')}
             >
               {isGenerating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Square className="w-4 h-4" fill="currentColor" />
               ) : (
                 <Send className="w-4 h-4" />
               )}

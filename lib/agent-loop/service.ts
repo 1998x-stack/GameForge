@@ -1,8 +1,11 @@
+import { durableOwnsWorkspace } from './durable-verify';
 import type { AgentConfig } from '@/lib/agent/types';
-import { advanceLoop, beginLoop, finishLoop, type LoopStartOptions } from './engine';
+import { advanceLoop, beginLoop, finishLoop, type LoopDriver } from './engine';
+import { currentStore, execution, projectKey, store, type Lease } from './job-store';
+import { existingWorkspaceRoot } from '@/lib/workspace/projects';
+import { redactSecrets } from '@/lib/security/validation';
 import { createProductionLoopDriver } from './adapter';
 import { CONFIG } from '@/lib/config';
-import { durableOwnsWorkspace } from './durable-verify';
 import { appendLoopEvent, isTerminal, saveLoopState, loadLoopState, type LoopState } from './state';
 
 // Next may load separate route bundles within the same Node process.
@@ -29,106 +32,215 @@ export type AgentLoopAction =
   | { action: 'advance' }
   | { action: 'status' };
 
-/** Per-process mutex; multi-worker durable locks are a later platform stage. */
+export function isRunning(root: string) {
+  const job = currentStore()?.job(projectKey(root));
+  return !!job && job.status !== 'idle';
+}
+
+function beginExecution<T>(lease: Lease, controller: AbortController, run: () => Promise<T>) {
+  const db = store();
+  active.set(lease.owner, controller);
+  const timer = setInterval(() => {
+    try {
+      if (!db.renew(lease)) controller.abort();
+    } catch { controller.abort(); }
+  }, CONFIG.forge.heartbeatMs);
+  timer.unref();
+  let succeeded = false;
+  return execution.run(lease, run).then(value => {
+    succeeded = true;
+    return value;
+  }).finally(() => {
+    clearInterval(timer);
+    active.delete(lease.owner);
+    db.finish(lease, succeeded);
+  });
+}
+
 export async function executeAgentLoop(
   root: string, command: AgentLoopAction, config?: AgentConfig,
 ): Promise<string> {
-  if (durableOwnsWorkspace(root)) return JSON.stringify({error:'Durable Verify owns this project; use the Forge command service'});
-  if (active.has(root)) return JSON.stringify({ error: 'Agent loop is busy for this workspace' });
-  active.set(root, new AbortController());
   try {
+    if (durableOwnsWorkspace(root)) throw new Error('Use Forge for durable verification');
     if (command.action === 'status') return response(loadLoopState(root));
+    const key = projectKey(root);
+    const db = store();
     if (command.action === 'start') {
-      return response(beginLoop(root, command as LoopStartOptions));
+      return db.transaction(() => {
+        if (isRunning(root)) throw new Error('Runner busy');
+        db.ensure(key);
+        const { goal, maxAttempts, durationMinutes, tokenBudget } = command;
+        if (typeof goal !== 'string' || redactSecrets(goal, [config?.apiKey, config?.githubToken]) !== goal) {
+          throw new Error('Invalid development goal');
+        }
+        return response(beginLoop(root, { goal, maxAttempts, durationMinutes, tokenBudget }));
+      });
     }
-    if (!config) throw new Error('Agent configuration required to advance');
-    return response(await advanceLoop(root, createProductionLoopDriver(root, config), config.signal));
-  } catch (error) {
-    return JSON.stringify({
-      error: (error instanceof Error ? error.message : String(error)).slice(0, 300),
+    if (command.action !== 'advance' || !config) throw new Error('Invalid workflow command');
+    const lease = db.transaction(() => {
+      const state = loadLoopState(root);
+      if (!state || state.verifyOnly) throw new Error('No agent run to advance');
+      db.enqueue(key, 'step');
+      const claim = db.claim(key);
+      if (!claim) throw new Error('Runner busy');
+      return claim;
     });
-  } finally {
-    active.delete(root);
+    const controller = new AbortController();
+    const signal = config.signal ? AbortSignal.any([controller.signal, config.signal]) : controller.signal;
+    return await beginExecution(lease, controller, async () =>
+      response(await advanceLoop(root, createProductionLoopDriver(root, { ...config, signal }), signal)));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to execute workflow';
+    return JSON.stringify({ error: redactSecrets(message, [config?.apiKey, config?.githubToken]).slice(0, 300) });
   }
 }
-/**
- * Never expose these actions to the model's tool registry. Only the
- * session-capability-protected user endpoint calls them.
- */
-export function executeHumanLoopDecision(root: string, action: 'approve'|'cancel'): string {
-  if (durableOwnsWorkspace(root)) throw new Error('Durable Verify requires the Forge command service');
-  if (active.has(root)) throw new Error('Agent loop is busy; decision deferred');
-  active.set(root, new AbortController());
-  try {
+
+export interface Decision {
+  runId?: unknown;
+  expectedRevision?: unknown;
+  buildId?: unknown;
+  reviewed?: unknown;
+}
+
+/** Both authenticated routes must bind the owner's decision to the same snapshot. */
+export function executeHumanLoopDecision(root: string, action: 'approve'|'cancel', request: Decision): string {
+  if (durableOwnsWorkspace(root)) throw new Error('Use Forge for durable verification');
+  return store().transaction(() => {
+    if (isRunning(root)) throw new Error('Runner busy');
+    const state = loadLoopState(root);
+    if (!state || request.runId !== state.id || request.expectedRevision !== state.revision ||
+        request.buildId !== (state.buildId ?? null) || (action === 'approve' && request.reviewed !== true) ||
+        ['accepted','cancelled'].includes(state.phase)) throw new Error('Stale decision or review required');
+    store().ensure(projectKey(root));
     return response(finishLoop(root, action));
-  } finally {
-    active.delete(root);
-  }
+  });
 }
 
-export function isRunning(root: string) {
-  return active.has(root);
+export function stopRun(root: string, runId: string) {
+  const db = store();
+  const key = projectKey(root);
+  return db.transaction(() => {
+    const job = db.job(key);
+    const state = loadLoopState(root);
+    if (!job || job.status === 'idle' || !state || state.id !== runId ||
+        isTerminal(state.phase) || state.phase === 'awaiting-approval') throw new Error('No active run');
+    // Invalidate the lease in the same transaction as the stop decision. A late
+    // result from a remote process cannot advance this checkpoint.
+    db.release(job);
+    state.lastFailure = state.generationReserved
+      ? 'Generation stopped. A provider charge may have occurred. Check usage before trying again.'
+      : 'Stopped by owner. Review or restore the source.';
+    appendLoopEvent(state, 'needs-human', state.lastFailure);
+    saveLoopState(root, state);
+    active.get(job.owner)?.abort();
+  });
 }
 
-export function stopRun(root: string) {
-  active.get(root)?.abort();
+type DriverFactory = typeof createProductionLoopDriver;
+
+function dispatch(root: string, lease: Lease, config?: AgentConfig, factory: DriverFactory = createProductionLoopDriver) {
+  // Start after the outer command transaction commits. Never await the browser in a transaction.
+  queueMicrotask(() => {
+    const db = store();
+    const controller = new AbortController();
+    void beginExecution(lease, controller, async () => {
+      let state = db.commit(lease, () => loadLoopState(root));
+      if (!state) throw new Error('Missing checkpoint');
+      const driver: LoopDriver = factory(root, {
+        ...config, signal: controller.signal, provider: 'deepseek',
+        apiKey: config?.apiKey ?? '', model: config?.model ?? CONFIG.providers.deepseek.defaultModel,
+      });
+      if (state.verifyOnly || !config?.apiKey) {
+        driver.generate = async () => { throw new Error('Model authorization required'); };
+      }
+      for (let i = 0; i < CONFIG.forge.maxSteps; i++) {
+        if (isTerminal(state.phase) || state.phase === 'awaiting-approval') return;
+        if (!state.verifyOnly && state.phase === 'generating' && !state.generationReserved && !config?.apiKey) {
+          appendLoopEvent(state, 'generating', 'Interrupted. Reauthorize DeepSeek explicitly to continue.');
+          saveLoopState(root, state);
+          return;
+        }
+        state = await advanceLoop(root, driver, controller.signal);
+      }
+      appendLoopEvent(state, 'needs-human', 'Workflow step limit reached');
+      saveLoopState(root, state);
+    }).catch(() => {
+      // Neither user code nor credentials should be present in application logs.
+      const current = db.job(lease.project);
+      if (current?.epoch === lease.epoch && !controller.signal.aborted) {
+        console.error('GameForge worker stopped. Check the saved workspace.');
+      }
+    });
+  });
 }
 
-// Keep credentials in the running process. A restart requires explicit resumption.
 export function launchRun(root: string, options: {
   mode: 'verify' | 'develop' | 'resume';
   goal?: string;
   config?: AgentConfig;
 }, driverFactory = createProductionLoopDriver) {
-  if (durableOwnsWorkspace(root)) throw new Error('Durable Verify owns this project');
-  if (active.has(root) || active.size >= CONFIG.forge.maxConcurrent) {
-    throw new Error('Runner busy');
-  }
-  const existing = loadLoopState(root);
-  const resume = options.mode === 'resume';
-  const verify = resume ? existing?.verifyOnly === true : options.mode === 'verify';
-  if (!verify && !options.config?.apiKey) throw new Error('Missing credentials');
-  const controller = new AbortController();
-  const driver = driverFactory(root, { ...options.config, signal: controller.signal,
-    provider: 'deepseek', apiKey: options.config?.apiKey ?? '',
-    model: options.config?.model ?? CONFIG.providers.deepseek.defaultModel,
-  });
-  const initial = resume ? existing : beginLoop(root, {
-    goal: verify ? 'Verify current saved game' : options.goal ?? '',
-    maxAttempts: verify ? 1 : 2,
-    tokenBudget: 20000,
-  });
-  if (!initial || isTerminal(initial.phase) || initial.phase === 'awaiting-approval') {
-    throw new Error('No resumable run');
-  }
-  if (verify) {
-    initial.verifyOnly = true;
-    initial.maxModelCalls = 0;
-    saveLoopState(root, initial);
-    driver.generate = async () => { throw new Error('Verification cannot call a model'); };
-  }
-  active.set(root, controller);
-  const run = async () => {
-    let state = initial;
-    for (let step = 0; step < CONFIG.forge.maxSteps; step++) {
-      if (isTerminal(state.phase) || state.phase === 'awaiting-approval') return;
-      if (controller.signal.aborted) {
-        appendLoopEvent(state, 'needs-human', 'Stopped by owner. Review or restore source.');
-        saveLoopState(root, state);
-        return;
-      }
-      state = await advanceLoop(root, driver, controller.signal);
-      if (verify && state.phase === 'reviewing' && state.lastFailure) {
-        appendLoopEvent(state, 'needs-human', 'Verification failed. Inspect evidence before editing.');
-        saveLoopState(root, state);
-      }
+  if (durableOwnsWorkspace(root)) throw new Error('Use Forge for durable verification');
+  const db = store();
+  const key = projectKey(root);
+  return db.transaction(() => {
+    if (isRunning(root)) throw new Error('Runner busy');
+    const existing = loadLoopState(root);
+    const resume = options.mode === 'resume';
+    const verify = resume ? existing?.verifyOnly === true : options.mode === 'verify';
+    if (!verify && !options.config?.apiKey) throw new Error('Missing credentials');
+    if (options.goal && redactSecrets(options.goal, [options.config?.apiKey, options.config?.githubToken]) !== options.goal) {
+      throw new Error('Invalid goal');
     }
-    appendLoopEvent(state, 'needs-human', 'Workflow step limit reached');
-    saveLoopState(root, state);
-  };
-  void run().catch(() => {
-    // An unreadable checkpoint must never be overwritten blindly.
-    console.error('GameForge worker stopped. Check the saved workspace.');
-  }).finally(() => active.delete(root));
-  return initial.id;
+    if (db.pending().length >= CONFIG.forge.maxConcurrent + CONFIG.sandbox.maxQueued) throw new Error('Queue full');
+    db.enqueue(key, verify ? 'verify' : 'develop');
+    const lease = db.claim(key);
+    if (!lease && !verify) throw new Error('Runner busy');
+    const initial = resume ? existing : beginLoop(root, {
+      goal: verify ? 'Verify current saved game' : options.goal ?? '',
+      verifyOnly: verify, maxAttempts: verify ? 1 : 2, tokenBudget: 20000,
+    });
+    if (!initial || isTerminal(initial.phase) || initial.phase === 'awaiting-approval') {
+      throw new Error('No resumable run');
+    }
+    if (lease) dispatch(root, lease, verify ? undefined : options.config, driverFactory);
+    return initial.id;
+  });
+}
+
+// Invoked at server startup and periodically. No browser request is needed.
+export function recoverPending() {
+  const db = currentStore();
+  if (!db) return;
+  for (const job of db.pending()) {
+    if (!CONFIG.validation.uuidPattern.test(job.project)) continue;
+    db.expireDead(job);
+    const lease = db.claim(job.project);
+    if (!lease) continue;
+    try {
+      const root = existingWorkspaceRoot(job.project);
+      if (!root) throw new Error('Workspace unavailable');
+      const shouldResume = db.commit(lease, () => {
+        const state = loadLoopState(root);
+        if (!state || state.id !== job.run || isTerminal(state.phase) || state.phase === 'awaiting-approval') return false;
+        if (job.status === 'running') {
+          state.takeovers = (state.takeovers ?? 0) + 1;
+          if (state.takeovers > CONFIG.forge.maxTakeovers || Date.now() >= Date.parse(state.deadlineAt)) {
+            state.lastFailure = 'Recovery limit or original deadline exceeded. Verify again.';
+            appendLoopEvent(state, 'needs-human', state.lastFailure);
+          } else {
+            appendLoopEvent(state, state.phase, 'Recovered interrupted worker. Last heartbeat ' +
+              new Date(job.updated).toISOString() + ' · execution ' + lease.epoch);
+          }
+          saveLoopState(root, state);
+        }
+        // The chat tool operates one step at a time. Do not turn it into an autonomous workflow.
+        return job.mode !== 'step' && !isTerminal(state.phase);
+      });
+      if (shouldResume) dispatch(root, lease);
+      else db.release(lease);
+    } catch {
+      db.release(lease);
+      console.error('GameForge could not recover a saved project. Check its checkpoint and directory.');
+    }
+  }
 }

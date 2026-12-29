@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "tetris-starter",
-  "title": "tetris Classic",
+  "title": "Tetris Classic",
   "genre": "tetris",
   "templateVersion": "1.0.0",
   "seed": 20261023,
@@ -38,6 +38,18 @@
     {
       "event": "moveLeft",
       "key": "ArrowLeft"
+    },
+    {
+      "event": "moveRight",
+      "key": "ArrowRight"
+    },
+    {
+      "event": "softDrop",
+      "key": "ArrowDown"
+    },
+    {
+      "event": "pause",
+      "key": "p"
     }
   ],
   "stateMachine": {
@@ -84,15 +96,74 @@
       ]
     },
     {
+      "id": "drop",
+      "title": "Move, rotate and drop a piece",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 180
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight"
+        },
+        {
+          "type": "wait",
+          "ms": 120
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 120
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 180
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 4
+        },
+        {
+          "type": "state-changed",
+          "key": "score"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
       "id": "lineClearReview",
-      "title": "Review lineClear rules",
+      "title": "A filled row clears and the score increases",
       "mechanic": "lineClear",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."
     },
     {
       "id": "lockingReview",
-      "title": "Review locking rules",
+      "title": "A landed piece locks without overlapping the next piece",
       "mechanic": "locking",
       "mode": "manual",
       "rationale": "Requires a controlled mechanics-specific setup and proof beyond a canvas smoke test."

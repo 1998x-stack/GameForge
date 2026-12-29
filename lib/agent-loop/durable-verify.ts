@@ -8,9 +8,9 @@ import { buildGame } from '@/lib/build/packager';
 import { readBuildDownload } from '@/lib/build/artifacts';
 import { imageReference, runIsolatedQuality } from '@/lib/sandbox/runner';
 import type { QualityReport } from '@/lib/runtime/quality-evaluator';
-import { loadDesign } from './engine';
+import { loadDesign } from './versions';
 import type { LoopState, LoopPhase, RunSummary } from './state';
-import { VerifyJobStore } from './job-store.mjs';
+import { VerifyJobStore } from './durable-job-store.mjs';
 
 const sha = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -286,7 +286,7 @@ export function readDurableProject(projectId:string) {
     const report=run.reportId?checkedReport(root,run):null;
     const events=store.events(run.runId) as {at:number;kind:string;detail:unknown}[];
     const state:LoopState & {durable:true;revision:number}={
-      ...summary(run),schemaVersion:1,durable:true,revision:run.revision,verifyOnly:true,
+      ...summary(run),acceptedBuildId:store.acceptedRun(projectId)?.buildId ?? undefined,schemaVersion:1,durable:true,revision:run.revision,verifyOnly:true,
       deadlineAt:new Date(run.deadlineAt).toISOString(),attempt:0,maxAttempts:1,modelCalls:0,maxModelCalls:0,
       tokensUsed:0,tokenBudget:20000,baselineSha:manifest.sourceSha,activeSha:manifest.sourceSha,
       inputsSha:run.inputSha,htmlSha:run.htmlSha??undefined,contractSha:run.contractSha??undefined,

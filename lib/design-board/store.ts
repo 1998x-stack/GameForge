@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 import { parseGameDesignDocument } from '@/lib/game-design/gdd';
 import { validateWorkspacePath } from '@/lib/security/validation';
+import { CONFIG } from '@/lib/config';
 import { boardFromMechanics, emptyBoard, parseDesignBoard, type DesignBoard } from './model';
 
 const MAX_BYTES = 128_000;
@@ -48,14 +49,28 @@ function defaultBoard(root: string): DesignBoard {
 export interface LoadedBoard { board: DesignBoard; revision: string }
 export function loadDesignBoard(root: string): LoadedBoard {
   const raw = readRaw(root);
-  return { board: raw === null ? defaultBoard(root) : parseDesignBoard(JSON.parse(raw)),
-    revision: fingerprint(raw ?? '') };
+  const board = raw === null ? defaultBoard(root) : parseDesignBoard(JSON.parse(raw));
+  // Until the first save, the design document supplies the editable board.
+  return { board, revision: fingerprint(raw ?? JSON.stringify(board)) };
 }
 function sourceDiff(root: string): string {
   try {
-    const diff = execFileSync('git', ['diff', '--no-ext-diff', '--', 'scripts/game.js'], {
+    const file = validateWorkspacePath('scripts/game.js', root, true);
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.size > CONFIG.forge.maxSourceBytes)) return '';
+    const hasGit = fs.lstatSync(path.join(root, '.git'), { throwIfNoEntry: false })?.isDirectory();
+    if (stat && (!hasGit || !execFileSync('git', ['ls-files', '--', 'scripts/game.js'], {
+      cwd: root, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim())) {
+      // Template scripts are created after the initial scaffold commit. Git's
+      // working-tree diff omits those new files until they enter the index.
+      const source = fs.readFileSync(file, 'utf8');
+      return ('--- /dev/null\n+++ b/scripts/game.js\n+' + source.replaceAll('\n', '\n+')).slice(0, 12_000);
+    }
+    if (!hasGit) return '';
+    const diff = execFileSync('git', ['diff', '--no-ext-diff', '--no-textconv', '--', 'scripts/game.js'], {
       cwd: root, encoding: 'utf8', timeout: 3_000,
-      maxBuffer: 50_000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: CONFIG.forge.maxSourceBytes * 4, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     });
     return diff.slice(0, 12_000);
   } catch { return ''; }
@@ -65,6 +80,7 @@ function inspectContext(root: string) {
   const assets: string[] = [];
   if (fs.existsSync(directory) && fs.statSync(directory).isDirectory()) {
     for (const name of fs.readdirSync(directory).sort().slice(0, 50)) {
+      if (['AGENTS.md', 'INDEX.md', 'DIRECTORY.md'].includes(name)) continue;
       if (/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(name)) {
         const file = validateWorkspacePath('assets/' + name, root);
         if (fs.lstatSync(file).isFile()) assets.push('assets/' + name);
@@ -105,8 +121,7 @@ export function saveDesignBoard(root: string, candidate: unknown, expectedRevisi
     throw err;
   }
   try {
-    const current = readRaw(root);
-    if (fingerprint(current ?? '') !== expectedRevision) throw new BoardConflictError();
+    if (loadDesignBoard(root).revision !== expectedRevision) throw new BoardConflictError();
     const temporary = validateWorkspacePath('design.board.' + crypto.randomUUID() + '.tmp', root, true);
     try {
       fs.writeFileSync(temporary, serialized, { encoding: 'utf8', flag: 'wx', mode: 0o600 });

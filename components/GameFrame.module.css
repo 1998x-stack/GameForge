@@ -1,0 +1,12 @@
+.box { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #0b0d13; color: #f8f8ff; }
+.box[data-expanded=true] { position: fixed; inset: 0; z-index: 80; height: 100dvh; width: 100%; }
+.stage { flex: 1; position: relative; min-height: 0; }
+.stage iframe, .loading { position: absolute; width: 100%; height: 100%; inset: 0; border: none; }
+.loading { display: flex; gap: 12px; align-items: center; justify-content: center; background: #10101a; }
+.bar { border-top: 1px solid #30303c; background: #191922; padding: 5px 12px; gap: 6px; display: flex; align-items: center; }
+.bar span { color: #c7c6d7; font-size: 13px; margin-right: auto; }
+.bar span[data-status=error], .bar span[data-status=unknown] { color: #ffa0af; }
+.bar span[data-status=ready]::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 9px; background: #70e5b6; border-radius: 50%; }
+.box .bar button { padding: 10px; background: transparent; border-radius: 7px; border: 1px solid transparent; }
+.box .bar button:hover { background: #353544; }
+@media (max-width: 600px) { .bar { padding: 4px 8px; } .bar span { font-size: 12px; } }

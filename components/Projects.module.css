@@ -6,14 +6,14 @@
   font: 16px/1.45 "Avenir Next", system-ui, sans-serif;
 }
 
-.page header, .page section, .row, .tools, .page nav {
+.header, .hero, .row, .tools, .page nav {
   display: flex;
   align-items: center;
   gap: 16px;
 }
 
-.page header { padding: 18px 5%; border-bottom: 1px solid #30303b; font-weight: 650; }
-.page header::before {
+.header { padding: 18px 5%; border-bottom: 1px solid #30303b; font-weight: 650; }
+.header::before {
   content: "";
   width: 22px;
   height: 22px;
@@ -24,9 +24,9 @@
 .page small, .page label { font: 12px Menlo, monospace; letter-spacing: .05em; color: #bbbacc; }
 .page small { text-transform: uppercase; color: #ff93a8; }
 .row, .tools { justify-content: space-between; flex-wrap: wrap; }
-.page main { width: min(1120px, 90%); margin: 5vh auto; }
+.page main { width: min(1120px, 90%); margin: 3.2vh auto; }
 .page :is(h1,h2,h3,p) { margin: 0; overflow-wrap: anywhere; }
-.page :is(h1,h2,h3) { font-weight: 700; }
+.page :is(h1,h2,h3) { font-weight: 650; }
 .page h1 { font-size: clamp(36px, 5vw, 56px); letter-spacing: -.055em; }
 .page h2 { font-size: 34px; line-height: 1.15; letter-spacing: -.04em; margin: 14px 0; }
 .page h3 { font-size: 19px; }
@@ -48,17 +48,17 @@
 .page .primary, .page nav .primary { background: #ff6682; color: #220f19; border-color: transparent; }
 .page .primary:hover, .page nav .primary:hover { background: #ff90a5; }
 .page :focus-visible { outline: 3px solid #ffe6a4; outline-offset: 3px; }
-.page section, .page article, .page dialog {
+.hero, .page article, .page dialog {
   border: 1px solid #323241;
   background: #1b1b25;
   border-radius: 17px;
   overflow: hidden;
 }
 
-.page section { margin: 28px 0 38px; gap: 0; }
-.page section > div { padding: 32px; flex: 1; min-width: 0; }
+.hero { margin: 22px 0 30px; gap: 0; }
+.hero > div { padding: 32px; flex: 1; min-width: 0; }
 .page canvas { display: block; width: 100%; image-rendering: pixelated; }
-.page section canvas { width: 52%; align-self: stretch; object-fit: cover; }
+.hero canvas { width: 50%; max-height: 280px; align-self: stretch; object-fit: cover; }
 .page nav { margin-top: 24px; flex-wrap: wrap; gap: 10px; }
 .filters { display: flex; gap: 5px; flex-wrap: wrap; }
 .filters button { font-size: 14px; border: none; padding: 9px 14px; }
@@ -70,26 +70,140 @@
 }
 
 .page article { max-width: 540px; }
-.page article a { display: block; }
+.page article > a { display: block; }
 .page article:hover { background: #252532; }
 .page article div { padding: 17px 20px; }
 .page article span { float: right; color: #ff93a8; }
 .page article p { margin-top: 4px; }
 .page article a:focus-visible { outline-offset: -4px; }
-.page article .download { padding: 10px 20px; border-top: 1px solid #323241; color: #ff93a8; font-size: 14px; }
-.download:hover { text-decoration: underline; }
 .page dialog { margin: auto; width: min(460px,94%); color: inherit; padding: 30px; overflow: auto; }
 .page dialog::backdrop { background: #070711c9; }
 .page label { display: block; margin-top: 22px; }
 .page dialog input { display: block; width: 100%; margin-top: 10px; font: 16px system-ui, sans-serif; }
+.kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; min-width: 0; }
+.page .kind button { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 14px; padding: 12px 4px; }
+.page .kind button[aria-pressed=true] { background: #35252f; border-color: #ff7b94; color: #ff9fb0; }
+.page .kind label { grid-column: 1 / -1; margin-top: 10px; }
+.kind select {
+  width: 100%; min-width: 0; display: block; margin-top: 9px; padding: 10px;
+  border-radius: 9px; font: 16px system-ui, sans-serif; background: #191922;
+  color: #efeef7; border: 1px solid #464553;
+}
 .page footer { border-top: 1px solid #30303b; padding-top: 18px; margin: 34px 0; }
 
 @media (max-width: 780px) {
-  .page section { display: block; }
-  .page section canvas { width: 100%; }
-  .page section > div { padding: 22px; }
+  .hero { display: block; }
+  .hero canvas { width: 100%; max-height: 170px; }
+  .hero > div { padding: 22px; }
   .tools { flex-direction: column; align-items: stretch; }
   .tools input { width: 100%; }
-  .page header { font-size: 14px; gap: 8px; }
+  .header { font-size: 14px; gap: 8px; }
   .page button, .page nav a { font-size: 14px; padding: 10px 12px; }
+}
+.header { padding-inline: max(5%, (100% - 1120px)/2); height: 64px; gap: 12px; }
+.header strong { margin-right: auto; }
+.header a, .page nav a, .page nav button, .playHeader button {
+  display: inline-flex; align-items: center; gap: 8px; justify-content: center; min-height: 42px;
+}
+.header a { color: #c7c6d6; font-size: 14px; font-weight: 500; }
+.header a:hover { color: #ff93a8; }
+.header button { padding: 6px 12px; font-size: 14px; }
+.page .arcade h2, .page .subtitle { font-size: 26px; margin: 0; }
+.arcade { scroll-margin: 18px; margin-bottom: 34px; }
+.arcade .row { gap: 5px 16px; margin-bottom: 16px; }
+.arcade p { font-size: 14px; }
+.page button.records { display: inline-flex; align-items: center; gap: 7px; color: #d8d7e6;
+  border: 0; padding: 8px 10px; font-size: 14px; background: transparent; }
+.page button.records:hover { background: #292936; }
+.records svg { color: #ffce70; }
+.page dialog.scores { width: min(400px,94%); padding: 22px; }
+.scores h3 { margin: 14px 0 6px; font-size: 18px; }
+.scores dl { margin: 22px 0; }
+.scores dl div, .scores dt { display: flex; align-items: center; gap: 12px; }
+.scores dl div { justify-content: space-between; padding: 12px 0; border-top: 1px solid #383846; }
+.scores dt i { width: 12px; height: 12px; border-radius: 3px; }
+.scores dd { font: 700 18px Menlo, monospace; color: #ffe198; font-variant-numeric: tabular-nums; }
+.page .scores > button { color: #ff9caa; font-size: 14px; padding: 8px 12px; }
+.page .scores .row button { padding: 9px; }
+.games { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; }
+.page .arcade .demo {
+  width: 100%; display: flex; align-items: center; gap: 16px; margin-top: 14px;
+  padding: 0 16px 0 0; overflow: hidden; text-align: left; border-radius: 14px;
+  background: #1d1e2d; border: 1px solid #393b56;
+}
+.page .arcade .demo:hover { background: #26283d; border-color: #787faa; }
+.demo > svg:first-child { width: 155px; align-self: stretch; background: #262c54; }
+.demo span { padding: 10px 0; flex: 1; }
+.demo b { font-size: 18px; line-height: 1.25; }
+.page .demo small { display: block; font: 13px system-ui,sans-serif; color: #c7c6df; letter-spacing: 0; text-transform: none; margin-top: 3px; }
+.demo i { color: #17172b; border-radius: 50%; background: #a6bbff; overflow: hidden; padding-left: 2px; display: grid; place-items: center; width: 34px; height: 34px; }
+@media(max-width: 600px) {
+  .page .arcade .demo { padding-right: 11px; gap: 10px; margin-top: 10px; }
+  .demo > svg:first-child { width: 25%; }
+  .demo b { font-size: 16px; }
+  .page .demo small { font-size: 12px; }
+  .demo i { width: 28px; height: 28px; }
+}
+.page .games button {
+  padding: 0; text-align: left; overflow: hidden; background: #1b1b25; border: 1px solid #323241;
+  border-radius: 14px; transition: transform .2s, border-color .2s;
+}
+.games button span { display: grid; align-items: center; padding: 12px 16px; grid-template-columns: 1fr auto; }
+.games b { font-size: 18px; font-weight: 650; line-height: 1.3; }
+.games small { color: #afafc4; grid-column: 1; font-size: 11px; margin-top: 4px; }
+.games i { grid-column: 2; grid-row: 1/3; color: #13131a; border-radius: 50%; display: grid; place-items: center;
+  padding-left: 2px; width: 34px; height: 34px; }
+.page .games button:hover { background: #252532; border-color: #726f89; transform: translateY(-3px); }
+.page .tools { margin-top: 14px; }
+.page .search { position: relative; color: #c7c6d6; margin: 0; }
+.page .search svg { position: absolute; top: 13px; left: 13px; }
+.search input { font: 15px system-ui, sans-serif; padding-left: 36px; color: #fff; }
+.page article nav { padding: 12px 18px; margin: 0; border-top: 1px solid #323241; }
+.page article nav :is(a,button) { min-height: 38px; font-size: 14px; padding: 7px 12px; }
+.page nav button.play { color: #88ecc3; }
+.page dialog.player { padding: 0; width: min(960px,96%); height: min(900px,94dvh); max-height: 100dvh; overflow: hidden; }
+.player[open] { display: flex; flex-direction: column; }
+.playHeader { display: flex; align-items: center; padding: 12px 16px; gap: 10px; }
+.playHeader h3 { margin-right: auto; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.playHeader button { font-size: 14px; padding: 8px 12px; white-space: nowrap; }
+@media (max-width: 940px) {
+  .games { gap: 12px; }
+  .games button span { padding: 12px; }
+  .games b { font-size: 16px; }
+  .games i { width: 28px; height: 28px; }
+  .hero > div { padding: 24px; }
+}
+@media (max-width: 780px) {
+  .header { height: 56px; }
+  .games { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .page .tools { gap: 12px; }
+  .page .filters button { padding: 8px; font-size: 13px; }
+  .page dialog.player { width: 100%; height: 100dvh; max-width: 100%; border: none; border-radius: 0; }
+  .playHeader { gap: 6px; padding: 8px 10px; }
+  .page .playHeader button { padding: 8px; font-size: 13px; }
+  .page .playHeader h3 { font-size: 16px; }
+  .page .hero h2 { font-size: 28px; }
+  .hero nav { margin-top: 16px; }
+}
+@media (max-width: 420px) {
+  .page h1 { font-size: 30px; }
+  .games button span { padding: 10px; }
+  .games b { font-size: 14px; }
+  .games small { font-size: 10px; }
+  .header a, .header button { font-size: 13px; }
+  .header button { padding: 6px 10px; }
+  .header { gap: 9px; }
+  .page .hero > div { padding: 18px; }
+  .page .hero canvas { max-height: 135px; }
+  .page .hero nav { gap: 6px; }
+  .page .hero nav :is(a,button) { padding: 8px; font-size: 13px; gap: 4px; }
+  .page .arcade h2, .page .subtitle { font-size: 23px; }
+}
+@media (max-height: 490px) {
+  .page dialog.player { height: 100dvh; width: 100%; max-width: 100%; border: none; border-radius: 0; }
+  .playHeader { padding: 3px 8px; }
+  .playHeader button { min-height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page .games button:hover { transform: none; }
 }

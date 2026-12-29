@@ -11,9 +11,9 @@
 
 ## Artifacts and endpoints
 
-- Current preview remains output/index.html.
-- Build snapshots: output/builds/{buildId}/index.html, game.zip, manifest.json.
-- Latest version: output/latest.json.
+- Previews use a specific build ID or resolve the committed version in `output/latest.json`. Unversioned projects can still open `output/index.html`.
+- Each `output/builds/{buildId}/` contains `index.html`, `game.zip`, `game.zip.sha256`, and `manifest.json`. Current 3D builds also store `scene3d.json`.
+- `GET /api/scene3d/:sessionId?versions=1` lists the latest 20 editable 3D snapshots. Append `?build=<uuid>` instead to load one as a draft.
 - GET /api/builds/:sessionId returns the latest manifest or null.
 - GET /api/builds/:sessionId/:buildId/download?format=html|zip returns an
   authenticated attachment with no-store, nosniff, and CSP sandbox.
@@ -23,18 +23,28 @@ signed, session-scoped capability cookie. Build outputs are stored atomically,
 checked for symlinks, and HTML is checked against the manifest SHA-256 before
 download. A failed build cannot create a new successful download pointer.
 
-game.zip contains the identical index.html, a build manifest.json,
-and a short README.txt; Three.js ZIP files also include LICENSE-THREE.txt.
+`game.zip` contains the identical HTML, manifest and a short README. Current
+Three.js ZIP files include `scene3d.json` and `LICENSE-THREE.txt`. After extracting
+the ZIP, import the scene file to edit the level in a different project.
+
+## Interrupted publication
+
+The local SQLite writer serializes publication and recovery. An atomic rename
+exposes `output/.publishing` with the digests, staged replacements and backups.
+Moving `latest.json` commits the version. On the next access, recovery checks
+the digests and restores an interrupted publication or completes the committed
+one. An independent change to the scene draft is preserved. Unexpected files
+or corrupt backups stop automatic recovery. Keep the journal for diagnosis.
+An interrupted archive may remain under `output/builds/.staging-*` and does
+not appear in playable versions. Back up the workspaces and SQLite separately.
 
 ## Offline guarantees
 
-Three.js exports embed the official pinned **Three.js r180** minified
-three.core.min.js and three.module.min.js bundles as nested base64 data:
-ES module URLs. The browser does **not** need a CDN or build server to load
-the runtime. Source files and MIT license were imported from
-mrdoob/three.js at tag r180 into vendor/. They must be shipped with the
-studio server (not with the HTML/ZIP, where JS is already embedded).
-The game requires a current browser with WebGL support.
+Three.js exports embed the pinned **Three.js r180** renderer and core as data
+URLs. An import map shares a single copy of core between the import and
+re-export. The runtime checks the files and MIT license from `vendor/` before
+embedding them. Use a browser supporting WebGL 2 and import maps. The exported
+game runs locally without the studio or a CDN.
 
 2D exports already inline known scripts/ and assets/, but Agent-authored
 code may still issue arbitrary network requests. Hence 2D manifests deliberately
@@ -47,9 +57,11 @@ offline packaging of dynamically fetched external assets or arbitrary JS imports
 - npm test
 - npm run build
 - npm run test:browser after npx playwright install chromium
+- npm run test:3d
+- npm run test:scene-recovery after a production build
 
 Regression cases cover version isolation, the ZIP central directory, integrity
-checks, session authorization, path/symlink rejection, Three.js nested
+checks, session authorization, path/symlink rejection, offline Three.js
 module embedding, and browser UI download links.
 
 ## Limitations

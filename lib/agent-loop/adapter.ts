@@ -47,8 +47,10 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
           'DeepSeek request failed. Check credentials, connection and provider limits.');
       });
       const source = stripFence(result.choices[0]?.message?.content || '');
-      if (!source || source.length > 120_000) throw new Error('Empty or oversized model source');
-      if (config.apiKey && source.includes(config.apiKey)) throw new Error('Unsafe model output');
+      if (!source || Buffer.byteLength(source) > CONFIG.forge.maxSourceBytes) throw new Error('Empty or oversized model source');
+      if ([config.apiKey, config.githubToken].some(secret => secret && source.includes(secret))) {
+        throw new Error('Unsafe model output');
+      }
       const usage = result.usage?.total_tokens;
       // Providers may omit usage: conservatively estimate to avoid free retry loops.
       const tokens = usage && Number.isSafeInteger(usage) && usage > 0
@@ -56,8 +58,8 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
       return { source, tokens };
     },
     async build() {
-      const result = buildGame(root);
-      return { success: result.success === true, buildId: result.buildId, errors: result.errors, html: result.html };
+      const result = buildGame(root, { candidate: true });
+      return { success: result.success === true, buildId: result.buildId, staged: true, errors: result.errors, html: result.html };
     },
     async test(html, contract) {
       const result = await runIsolatedQuality({

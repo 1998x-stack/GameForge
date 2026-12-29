@@ -11,8 +11,16 @@
     "lint": "next lint",
     "repo:verify": "node scripts/repository-sync-gate.mjs",
     "test": "vitest run && node --test scripts/forge-response.unit.test.mjs scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/forge-recovery-matrix.test.mjs scripts/repository-sync-gate.test.mjs scripts/model-operation-store.test.mjs scripts/scoped-candidate.test.mjs scripts/scoped-model-executor.test.mjs scripts/scoped-build.test.mjs scripts/mission-001.test.mjs scripts/benchmark-pilot.test.mjs scripts/pilot-repair.test.mjs && node --experimental-strip-types --test scripts/forge-durable-build.test.mjs",
+    "test:durable-recovery": "node scripts/forge-recovery-smoke.mjs",
+    "test:all": "node scripts/verify-local.mjs",
     "typecheck": "tsc --noEmit",
-    "test:browser": "RUN_REAL_PLAYWRIGHT=1 vitest run __tests__/quality-browser.test.ts __tests__/design-canvas-browser.test.ts && node --test scripts/forge-response.test.mjs"
+    "test:browser": "RUN_REAL_PLAYWRIGHT=1 vitest run --maxWorkers=2 __tests__/*-browser.test.ts && node --test scripts/forge-response.test.mjs",
+    "test:recovery": "node scripts/studio-recovery-smoke.mjs",
+    "test:scene-recovery": "node scripts/projects-smoke.mjs --scene-recovery",
+    "test:docker": "RUN_REAL_DOCKER=1 AI_GAME_SANDBOX_MODE=required vitest run --maxWorkers=2 __tests__/sandbox-docker.test.ts __tests__/sandbox-cleanup.test.ts __tests__/starters-browser.test.ts",
+    "test:smoke": "node scripts/projects-smoke.mjs 5",
+    "test:3d": "RUN_REAL_PLAYWRIGHT=1 vitest run --maxWorkers=2 __tests__/scene3d*.test.ts __tests__/build-artifacts.test.ts __tests__/publication.test.ts __tests__/design-canvas-browser.test.ts __tests__/studio-browser.test.ts",
+    "test:hmr": "RUN_REAL_PLAYWRIGHT=1 vitest run __tests__/hmr-browser.test.ts"
   },
   "dependencies": {
     "acorn": "^8.18.0",
@@ -25,16 +33,20 @@
     "uuid": "^9.0.0"
   },
   "devDependencies": {
-    "@types/node": "^20.12.0",
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@types/uuid": "^9.0.0",
     "autoprefixer": "^10.4.0",
     "eslint": "^8.57.0",
     "eslint-config-next": "^14.2.0",
+    "mini-css-extract-plugin": "2.10.2",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.4.0",
     "vitest": "^4.1.7"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

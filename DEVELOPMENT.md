@@ -91,6 +91,15 @@ Redeclaring any of them causes `"Identifier has already been declared"` at runti
 #### Assets
 Assets are embedded as base64 data URIs in `window.__ASSETS__`. Large assets (>10MB) will bloat the output HTML and may cause memory issues. Keep game assets small.
 
+#### Local verification
+Use Node.js 22.13+ and install Chromium with `npx playwright install chromium`. Run `npm run test:all` for isolated verification in a temporary checkout. With the local Docker worker pinned by digest, `npm run test:all -- --require-docker` also exercises production approval and two-worker takeover. See [the local test record](docs/local-delivery.md).
+
+#### Development CSS updates
+The Next 14.2.35 CSS loader can remove a detached stylesheet twice in either the load or error handler. The client-only development rule in `next.config.js` replaces that one bundled HMR helper with the pinned upstream runtime. The production extractor and server modules stay unchanged. Recheck the exact helper path and run `npm run test:hmr` when upgrading Next or webpack. The test edits CSS inside its own temporary studio and checks both the unsaved source and 3D scene.
+
+#### 3D verification
+Run `npm run test:3d` for geometry, reachability, the top view, save conflicts, interrupted writes and browser play. A separate production checkout with `npm run build` can run `npm run test:scene-recovery`. This starts disposable children, stops them at six file renames and verifies the public APIs after each restart. The isolated `test:all` command includes this check.
+
 #### .next Cache Compatibility
 The `.next/` directory is **not compatible** between `npm run build` (production) and `npm run dev` (development). Switching between them causes `MODULE_NOT_FOUND` errors for stale webpack chunks. Always run:
 ```bash
@@ -118,13 +127,13 @@ Use "Build failed" not "Build completed with warnings" for actual errors. Always
 ### Frontend Gotchas
 
 #### Settings Initialization
-On first visit (no localStorage), the SettingsModal auto-opens. The "New Game" button does NOT reset settings — only session state (messages, game URL, errors).
+The Projects page offers read-only quick play without credentials. Settings open on request or when an AI action needs credentials. New credentials use sessionStorage by default. Saving secrets in localStorage requires an explicit choice. Never send a GitHub token on a regular chat or verification request.
 
 #### GameError Type
 `GameError` is exported from `ErrorConsole.tsx` as the canonical type (`{ message, source, lineno, colno }`). Import from there — do not redefine locally.
 
 #### isGenerating Guard
-`handleSendMessage` uses `isGenerating` as a dependency in `useCallback`. Between React's batch state updates and re-render, concurrent sends are possible in edge cases. The guard is best-effort, not a hard mutex.
+`handleSendMessage` uses `isGenerating` as a dependency in `useCallback`. Between React's batch state updates and re-render, concurrent sends are possible in edge cases. The server serializes chat turns for the same session in one process. Forge separately checks the run, revision and owner in SQLite.
 
 #### Errors Array Limit
 Game runtime errors are capped at 50 entries to prevent unbounded growth from buggy game loops.

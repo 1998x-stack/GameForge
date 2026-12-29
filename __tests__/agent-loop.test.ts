@@ -34,11 +34,13 @@ function driver(root: string, outcomes: Array<'passed'|'failed'|'incomplete'> = 
     generate: vi.fn(async () => ({ source: GENERATED, tokens: 400 })),
     build: vi.fn(async () => ({ success: true, errors: [],
       html: '<!doctype html><html><body><canvas id="gameCanvas"></canvas></body></html>' })),
-    test: vi.fn(async () => {
+    test: vi.fn(async (html: string) => {
       const status = outcomes[Math.min(testIndex++, outcomes.length - 1)];
-      return { report: { status, runId: 'c10b8a78-781c-40f1-b3cc-92321ae2b7d5',
-        contractSha256 },
-        reportPath: 'output/playtests/test.json', summary: status === 'passed' ? 'Passed' : 'score did not increase' };
+      const report = { status, runId: crypto.randomUUID(), contractSha256, gameSha256: sha256(html) };
+      const reportPath = 'output/playtests/' + report.runId + '.json';
+      fs.mkdirSync(path.join(root, 'output/playtests'), { recursive: true });
+      fs.writeFileSync(path.join(root, reportPath), JSON.stringify(report));
+      return { report, reportPath, summary: status === 'passed' ? 'Passed' : 'score did not increase' };
     }),
   };
 }
@@ -60,7 +62,7 @@ describe('Stage 2.3 resumable agent repair loop', () => {
     expect(awaiting.attempt).toBe(1);
     expect(awaiting.modelCalls).toBe(1);
     expect(awaiting.tokensUsed).toBe(400);
-    expect(awaiting.reportPath).toBe('output/playtests/test.json');
+    expect(awaiting.reportPath).toBe('output/playtests/' + awaiting.reportId + '.json');
     expect(await advanceLoop(root, d)).toEqual(awaiting);
     expect(() => beginLoop(root, { goal: 'Run a different goal' })).toThrow();
     expect(() => finishLoop(root, 'cancel')).not.toThrow();

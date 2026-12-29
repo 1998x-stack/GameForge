@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkDownloads } from './check-downloads.mjs';
 
 const forgeActions = new Set(['prepare', 'verify', 'develop', 'resume', 'stop', 'approve', 'cancel']);
 
@@ -76,16 +77,19 @@ export async function checkForge(browser, origin, request) {
   const review = await context.newPage();
   await review.goto(link);
   const id = new URL(link).searchParams.get('session');
+  let candidate;
   for(let i=0;i<120;i++){
     const result=await request(review,'/api/forge/'+id);
     if(!result.running){
       console.log(result.state?.phase, result.state?.lastFailure, result.report?.scenarios.map(s=>s.status));
       assert.equal(result.state.phase,'awaiting-approval');
       assert.equal(result.state.modelCalls,0);
+      candidate = result;
       break;
     }
     await delay(400);
   }
+  assert(candidate?.report?.gameSha256, 'Missing test evidence for the reviewed version');
   await review.getByText('Accept version').waitFor({timeout:5000});
   const tab = name => review.getByRole('tab', { name, exact: true }).click();
   await tab('Game Preview');
@@ -97,6 +101,8 @@ export async function checkForge(browser, origin, request) {
   await iframe.click();
   await review.keyboard.press('Space');
   await game.waitForFunction(() => window.__GAME_TEST__.getState().phase === 'playing', undefined, {timeout: 5000});
+  assert.equal(new URL(game.url()).searchParams.get('build'), candidate.state.buildId);
+  await checkDownloads(review, candidate.state.buildId, candidate.report);
   await tab('Forge');
   if (process.env.FORGE_SCREENSHOTS) await review.screenshot({path:path.join(process.env.FORGE_SCREENSHOTS,'review.png')});
   await review.getByRole('checkbox').first().check();
@@ -104,6 +110,7 @@ export async function checkForge(browser, origin, request) {
   await review.getByText('accepted',{exact:true}).waitFor({timeout:5000});
   const accepted = await request(review, '/api/forge/' + id);
   assert.equal(accepted.state.phase, 'accepted');
+  assert.equal(accepted.state.acceptedBuildId, candidate.state.buildId);
   await review.getByText('Build & verify locally').click();
   await review.getByText('Previous runs').waitFor({timeout:5000});
   await review.getByText('Accept version').waitFor({timeout:50000});
@@ -116,5 +123,5 @@ export async function checkForge(browser, origin, request) {
   await review.getByRole('heading',{name:'Night Shift'}).first().waitFor();
   if (process.env.FORGE_SCREENSHOTS) await review.screenshot({path:path.join(process.env.FORGE_SCREENSHOTS,'projects.png')});
   assert.deepEqual(errors, []);
-  console.log('Verified in sandbox, accepted first run, checked history and rejected stale approval.');
+  console.log('Verified in sandbox, matched HTML and ZIP to the report, accepted the first run and rejected stale approval.');
 }

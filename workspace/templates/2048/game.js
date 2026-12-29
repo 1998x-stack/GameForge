@@ -1,6 +1,7 @@
 // 2048 Game — Using utils.js GameLoop + InputManager
 // 4x4 grid, swipe/touch + keyboard, tile merging, score, undo
 
+const uiText = typeof starterText === 'function' ? starterText : english => english;
 const GRID_SIZE = 4;
 const TILE_SIZE = 80;
 const GAP = 8;
@@ -40,6 +41,7 @@ export default class Game2048 {
 
         this.loop = new GameLoop((dt) => {
             this.update(dt);
+            this.updateBest?.();
             this.render();
             this.input.endFrame();
         });
@@ -52,6 +54,8 @@ export default class Game2048 {
         this.hasWon = false;
         this.state = 'playing';
         this.undoAvailable = false;
+        this.moves = 0;
+        this.previousGrid = null;
         this.grid = [];
         for (let r = 0; r < GRID_SIZE; r++) {
             this.grid[r] = [];
@@ -82,22 +86,14 @@ export default class Game2048 {
         this.grid[cell.r][cell.c] = Math.random() < 0.9 ? 2 : 4;
     }
 
-    saveState() {
-        this.previousGrid = this.grid.map(row => [...row]);
-        this.previousScore = this.score;
-        this.undoAvailable = true;
-    }
-
     undo() {
         if (!this.undoAvailable || !this.previousGrid) return;
         this.grid = this.previousGrid.map(row => [...row]);
         this.score = this.previousScore;
         this.undoAvailable = false;
-        if (this.state === 'gameover') {
-            if (!this.isGameOver()) {
-                this.state = 'playing';
-            }
-        }
+        this.moves--;
+        this.hasWon = this.previousWin;
+        this.state = 'playing';
     }
 
     update(dt) {
@@ -107,15 +103,11 @@ export default class Game2048 {
         }
 
         if (this.input.justPressed('KeyZ')) {
-            const hasMod = this.input.isDown('ControlLeft') || this.input.isDown('ControlRight')
-                || this.input.isDown('MetaLeft') || this.input.isDown('MetaRight');
-            if (hasMod) {
-                this.undo();
-                return;
-            }
+            this.undo();
+            return;
         }
 
-        if (this.state === 'gameover' || this.state === 'won') return;
+        if (this.state === 'gameover') return;
 
         let dir = null;
         if (this.input.justPressed('ArrowUp')) dir = 'up';
@@ -129,6 +121,7 @@ export default class Game2048 {
         }
 
         if (dir) {
+            if (this.state === 'won') this.state = 'playing';
             this.move(dir);
         }
     }
@@ -136,7 +129,9 @@ export default class Game2048 {
     move(direction) {
         if (this.state === 'gameover' || this.state === 'won') return;
 
-        this.saveState();
+        const before = this.grid.map(row => [...row]);
+        const beforeScore = this.score;
+        const beforeWin = this.hasWon;
 
         let moved = false;
         const merged = {};
@@ -216,17 +211,21 @@ export default class Game2048 {
         });
 
         if (moved) {
+            this.previousGrid = before;
+            this.previousScore = beforeScore;
+            this.previousWin = beforeWin;
+            this.undoAvailable = true;
+            this.moves++;
             this.addRandomTile();
             if (this.score > this.bestScore) {
                 this.bestScore = this.score;
                 localStorage.setItem('2048HighScore', String(this.score));
             }
-            if (this.isGameOver()) {
-                this.state = 'gameover';
-            }
-        } else {
-            this.undoAvailable = false;
-            this.previousGrid = null;
+        }
+        // Let the player see the winning tile even on the last legal move.
+        // Continuing from that overlay can itself be a no-op on a full board.
+        if (this.state !== 'won' && this.isGameOver()) {
+            this.state = 'gameover';
         }
     }
 
@@ -261,8 +260,8 @@ export default class Game2048 {
 
         ctx.font = '14px monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(`SCORE: ${this.score}`, DESIGN_W - PADDING, 22);
-        ctx.fillText(`BEST: ${this.bestScore}`, DESIGN_W - PADDING, 42);
+        ctx.fillText(uiText(`SCORE: ${this.score}`, `得分 ${this.score}`), DESIGN_W - PADDING, 22);
+        ctx.fillText(uiText(`BEST: ${this.bestScore}`, `最高 ${this.bestScore}`), DESIGN_W - PADDING, 42);
 
         const gridX = PADDING;
         const gridY = 60;
@@ -295,15 +294,15 @@ export default class Game2048 {
             }
         }
 
-        ctx.fillStyle = '#bbb';
+        ctx.fillStyle = '#776e65';
         ctx.font = '12px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('Ctrl+Z to undo  |  R to reset', PADDING, DESIGN_H - 10);
+        ctx.fillText(uiText('Z to undo  ·  R to reset', 'Z 撤销  ·  R 重置'), PADDING, DESIGN_H - 10);
 
         if (this.state === 'won') {
-            this._drawOverlay('YOU WIN!', 'Keep playing? Keep swiping!');
+            this._drawOverlay(uiText('YOU WIN!', '达成 2048！'), uiText('Keep playing? Keep swiping!', '继续滑动或按方向键挑战更高分'));
         } else if (this.state === 'gameover') {
-            this._drawOverlay('GAME OVER', `Score: ${this.score}  Press R to restart`);
+            this._drawOverlay(uiText('GAME OVER', '游戏结束'), uiText(`Score: ${this.score}  Press R to restart`, `得分 ${this.score}  ·  按 R 或轻触重置`));
         }
     }
 
@@ -321,7 +320,7 @@ export default class Game2048 {
 
         ctx.fillStyle = '#776e65';
         ctx.font = '14px monospace';
-        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 10);
+        ctx.fillText(subtitle, DESIGN_W / 2, DESIGN_H / 2 + 10, DESIGN_W - 24);
     }
 
     // === Public API ===
@@ -332,18 +331,24 @@ export default class Game2048 {
 
     stop() {
         this.loop.stop();
+        this.removeControls?.();
         this.input.destroy();
     }
 }
 
 // Auto-start when loaded in the build pipeline
 const game = new Game2048();
+if (typeof installGameControls === 'function') game.removeControls = installGameControls(game, [['ArrowLeft','←','Left'], ['ArrowUp','↑','Up'], ['ArrowDown','↓','Down'], ['ArrowRight','→','Right'], ['KeyZ','Undo'], ['KeyR','Reset']]);
 game.start();
 
 // Read-only scalar testing bridge (Stage 2.2). Never expose secrets or objects.
 window.__GAME_TEST__ = {
     getState: () => ({
         phase: game.state,
+        best: game.bestScore,
+        moves: game.moves,
+        canUndo: game.undoAvailable,
+        tiles: game.grid.flat().filter(Boolean).length,
         score: game.score,
         gameOver: game.state === 'gameover'
     })

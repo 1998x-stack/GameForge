@@ -1,138 +1,73 @@
-# 部署指南
+# GameForge 本地启动与单机部署
 
-## 本地开发
+## 本地启动
 
-### 前置条件
-
-- Node.js 18+
-- DeepSeek API Key ([获取](https://platform.deepseek.com/))
-
-### 启动
+在项目根目录使用 Node.js 22.13 或更高版本、npm 和 Git。本轮在 Node.js 22 上验证。首次安装需要下载依赖和 Chromium，已安装的环境可直接启动。
 
 ```bash
-git clone https://github.com/1998x-stack/ai-game.git
-cd ai-game
-npm install
-npm run dev
-# 打开 http://localhost:3000
-# 在设置中配置 DeepSeek API Key
-# 开始创建游戏
+npm ci
+npx playwright install chromium
+npm run dev -- -H 127.0.0.1
 ```
 
-### 常用命令
+打开[本地大厅](http://127.0.0.1:3000/)。可直接试玩四款 2D 游戏和[晶体接力 3D](http://127.0.0.1:3000/?play=crystal)。2D 模板点击「用此模板创作」，给草稿命名，再在「工作台」里点击「本地构建并验证」。等待报告后试玩、检查手动项目，最后决定是否验收。3D 草稿在[场景工作室](threejs-scene-studio.md)中检查路线、试玩并构建。
+
+- 开发模式的 Chromium 只适合可信代码。测试用户提交的未知脚本前，应配置专门的隔离执行环境。「设计画布 → 隔离测试」始终要求 Docker。
+- 本地试玩、代码编辑、验证和下载均无需模型密钥。调用 DeepSeek 才需要在「设置」里输入密钥，并可能产生费用。默认仅当前标签页保存凭证。发布到 GitHub 还需单独配置令牌和明确操作。
+- 项目权限依赖浏览器中的 HttpOnly Cookie。请沿用同一浏览器配置和主机名。换用 localhost、隐私窗口或清除 Cookie 后，原列表可能不可见。凭证有效期为 30 天。当前没有跨设备账号找回功能。
+- 旧项目沿用自己的脚本和工具库。新模板的修复会出现在新建的项目中，已有游戏代码不会被自动覆盖。
+
+## 本地回归
 
 ```bash
-npm run dev      # 开发服务器 (热更新)
-npm run build    # 生产构建
-npm run start    # 启动生产服务器
-npx vitest run   # 运行 API 测试
+npm run test:all
 ```
 
-### ⚠️ .next 缓存
+该命令在单独的临时目录里运行，使用独立的测试项目、签名密钥和编译目录，可以与开发服务并存。无镜像时会明确标记容器测试跳过。需要容器覆盖时执行下节的命令。[验收记录](local-delivery.md)给出了覆盖范围和失败条件。
 
-开发和生产构建使用不同的 webpack 编译策略，切换时必须清除缓存：
+长时间回归请保持主机唤醒。合盖或系统睡眠会中断浏览器输入，使个别用例超时。恢复后应在正常运行的主机上重跑受影响的测试。
+
+手动切换 `next dev` 和 `next build` 前应停止使用该目录的服务。二者共享的 `.next` 缓存不兼容。推荐分别使用独立工作副本，或先把旧缓存移动到备份目录。请勿清理 `user_space/` 或 `.gameforge/`。
+
+## 生产模式与容器验收
+
+当前目标为一台持久磁盘主机上的常驻 Node 服务。需可写的项目目录、支持 SQLite WAL 和文件锁的本机文件系统、同一主机可用的 Docker 服务，以及可供 Docker 只读挂载的临时目录。GitHub Pages 工作流仅发布 `assets/` 下的静态介绍页。静态托管、无状态函数和跨主机共享数据库不适用于这些后台任务。
+
+先构建隔离执行镜像，再固定本地镜像 ID。执行器不会在验证时自动拉取镜像。请从仓库根目录运行。
 
 ```bash
-# 从 build 切换到 dev:
-rm -rf .next && npm run dev
-
-# 从 dev 切换到 build:
-rm -rf .next && npm run build
+docker build -f sandbox/Dockerfile -t gameforge-sandbox:local .
+export AI_GAME_SANDBOX_IMAGE="$(docker image inspect --format '{{.Id}}' gameforge-sandbox:local)"
+npm run test:all -- --require-docker
+# 也可另跑 100 次恢复和 100 次双进程接管
+npm run test:all -- --stress
 ```
 
-否则会出现 `MODULE_NOT_FOUND` 错误。
-
-## 生产部署
-
-### Vercel (推荐)
+生产服务须通过服务管理平台的密钥配置提供独立、随机、长期稳定的 `AI_GAME_SESSION_SECRET`。不要复制测试用密钥。签名密钥变化会使原浏览器凭证失效。外部访问需 HTTPS，同源代理应保留原始 Host。所有服务实例需使用同一份签名密钥、数据目录和镜像 ID。
 
 ```bash
-npm i -g vercel
-vercel
-```
-
-环境变量无需配置 — 用户自带 API Key，服务端不存储密钥。
-
-### Docker
-
-```dockerfile
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --production
-COPY . .
-RUN npm run build
-EXPOSE 3000
-CMD ["npm", "start"]
-```
-
-```bash
-docker build -t ai-game .
-docker run -p 3000:3000 ai-game
-```
-
-### 传统服务器
-
-```bash
+export AI_GAME_SANDBOX_MODE=required
+: "${AI_GAME_SESSION_SECRET:?Configure a persistent session secret}"
+: "${AI_GAME_SANDBOX_IMAGE:?Pin the worker image ID}"
 npm run build
-npm start
-# 使用 PM2 持久化:
-pm2 start npm --name "ai-game" -- start
+npm start -- -H 127.0.0.1
 ```
 
-## 环境变量
+生产模式拒绝使用宿主浏览器进行 Forge 测试。缺少镜像摘要时启动验证返回 503，镜像不存在、Docker 服务不可用或输入超过限制也会阻止验收。查看[容器配置](stage-4.0-isolated-execution.md)了解挂载、运行资源和独立测试的限制。浏览器预览仍使用仅允许脚本的受限 iframe。向不可信公众开放前还需独立评估身份管理、资源配额和宿主隔离。
 
-| 变量 | 说明 | 默认值 |
-|------|------|--------|
-| `PORT` | 服务端口 | `3000` |
-| `NODE_ENV` | 运行环境 | `development` |
+## 备份、恢复与故障处理
 
-无需配置 API Key 环境变量 — 用户在浏览器端配置，每次请求携带。
+| 对象 | 作用 | 处理方式 |
+| --- | --- | --- |
+| `user_space/` | 每个项目的脚本、设计、素材、场景、聊天、构建、报告及内部 Git 记录 | 连同隐藏文件完整备份 |
+| `.gameforge/` | SQLite 任务、状态、版本快照和命令记录 | 连同 WAL 等伴随文件一起备份 |
+| `AI_GAME_SESSION_SECRET` | 浏览器访问签名 | 在密钥管理系统单独保留，避免写入代码、项目和日志 |
+| `workspace/`、`vendor/`、依赖锁文件、执行镜像 ID | 复现构建和验证环境 | 同步保留对应应用版本和镜像 |
 
-## GitHub Pages
-
-项目包含 GitHub Pages 落地页 (`assets/index.html`)。推送到 `main` 分支后自动部署：
-
-```yaml
-# .github/workflows/deploy.yml
-on: push → branches: [main]
-jobs:
-  deploy:
-    - peaceiris/actions-gh-pages@v3
-      publish_dir: ./assets
-      publish_branch: gh-pages
-```
-
-部署后访问: `https://1998x-stack.github.io/ai-game/`
-
-## 安全注意事项
-
-### 生产环境检查清单
-
-- [ ] 确保 iframe 沙箱仅使用 `allow-scripts` (不使用 `allow-same-origin`)
-- [ ] 确保 CSP 头包含必要的 `data:` 和 `blob:` 源
-- [ ] 确认路径校验已启用 (UUID 验证 + `..` 拒绝)
-- [ ] 确认 API Key 不在日志中打印
-- [ ] 确认工作区目录权限正确
-- [ ] 设置合理的会话上限 (默认 100)
-- [ ] 配置反向代理的请求大小限制 (如 nginx `client_max_body_size`)
-
-### 暂不推荐多租户部署
-
-当前使用逻辑路径校验而非 OS 级容器隔离。多租户生产环境请等待 v2 的容器化支持。
-
-## 目录结构
-
-```
-~/ai-game/
-├── app/              # Next.js 应用代码
-├── components/       # React 组件
-├── lib/              # 核心库
-├── workspace/        # 脚手架 (Git 追踪)
-├── user_space/       # 用户工作区 (运行时, .gitignore)
-├── public/           # 静态资源
-├── assets/           # GitHub Pages 落地页
-├── docs/             # 文档
-├── __tests__/        # API 测试
-└── .github/          # CI/CD 工作流
-```
+1. 备份前停止所有写入和服务进程，保留同一时间点的两个数据目录。磁盘快照中包含源码和聊天内容，请限制访问。
+2. 恢复时先用隔离副本核对目录权限、密钥和运行环境，再启动同一版本的服务。已有浏览器凭证仍需有效。只恢复导出的游戏 HTML 或 ZIP 无法恢复创作历史。
+3. Forge 在服务启动后自动接续可安全重做的任务。遇到模型请求结果不明时，检查运行记录与费用后再决定下一步。手动隔离测试的中断回执需要用户重新发起。
+4. 保存出现 409 表示其他编辑已先提交。先复制当前修改，再刷新和合并。423 表示项目正在运行或等待验收，应先回工作台完成本轮。缺失或发生变化的报告需要重新验证。
+5. 只给服务账户授予必需的目录权限。定期检查磁盘占用，尤其是历史构建、图像证据和源码快照。避免直接清除仍被版本引用的文件。
+6. 服务在构建期间中断时保留 `output/.publishing`。下一次读取项目时会核验摘要，并依据 `output/latest.json` 的切换状态完成提交或回退。遇到备份损坏或额外文件时先保存完整副本再排查。3D 关卡的单独恢复方法见[关卡文件与恢复](threejs-scene-studio.md#文件恢复和隔离)。
+7. 重启时沿用原有 `TMPDIR`。已配置执行镜像时，后台工作进程会对照私有数据库中的任务记录，回收创建后未启动的孤立容器和对应临时输入。运行中的容器及没有新标签的历史容器不会被自动删除。详见[容器中断恢复](stage-4.0-isolated-execution.md#interrupted-container-creation)。

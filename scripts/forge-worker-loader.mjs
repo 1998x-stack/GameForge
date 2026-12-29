@@ -11,6 +11,9 @@ registerHooks({resolve(specifier, context, nextResolve) {
   else if (specifier.startsWith('.') && context.parentURL?.startsWith(rootUrl) && !context.parentURL.includes('/node_modules/')) {
     candidate = fileURLToPath(new URL(specifier, context.parentURL));
   }
+  if (candidate === path.join(root, 'lib/security/game-policy.json')) {
+    return { ...nextResolve(pathToFileURL(candidate).href, context), importAttributes: { type: 'json' } };
+  }
   if (candidate && !path.extname(candidate)) {
     for (const file of [candidate + '.ts', candidate + '.mjs', path.join(candidate,'index.ts')]) {
       if (fs.existsSync(file)) return nextResolve(pathToFileURL(file).href, context);

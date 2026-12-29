@@ -57,7 +57,7 @@ function driver(): LoopDriver {
   };
 }
 
-it.each(['source', 'asset', 'preview', 'archive', 'report', 'rebuilt', 'unchanged'])(
+it.each(['source', 'support', 'asset', 'preview', 'archive', 'zip', 'report', 'design', 'contract', 'rebuilt', 'unchanged'])(
   'binds approval to the exact saved run after %s', async kind => {
     beginLoop(root, { goal: 'Validate candidate build' });
     const d = driver();
@@ -68,10 +68,18 @@ it.each(['source', 'asset', 'preview', 'archive', 'report', 'rebuilt', 'unchange
     expect(build).toHaveBeenCalledTimes(1);
     expect(s.buildId).toBe(latestAttempt(root)?.buildId);
     const files: Record<string, string> = {
-      source: 'scripts/other.js', asset: 'assets/extra.png', preview: 'output/index.html',
-      archive: 'output/builds/' + s.buildId + '/index.html', report: s.reportPath!,
+      source: 'scripts/game.js', support: 'scripts/other.js', asset: 'assets/extra.png', preview: 'output/index.html',
+      archive: 'output/builds/' + s.buildId + '/index.html', zip: 'output/builds/' + s.buildId + '/game.zip',
+      report: s.reportPath!,
     };
     if (files[kind]) fs.appendFileSync(path.join(root, files[kind]), ' ');
+    if (kind === 'contract' || kind === 'design') {
+      const filename = path.join(root, 'game.design.json');
+      const design = JSON.parse(fs.readFileSync(filename, 'utf8'));
+      if (kind === 'contract') design.acceptance[0].actions[0].ms += 100;
+      else design.title = 'Different design';
+      fs.writeFileSync(filename, JSON.stringify(design));
+    }
     if (kind === 'rebuilt') buildGame(root);
     expect(finishLoop(root, 'approve').phase).toBe(kind === 'unchanged' ? 'accepted' : 'needs-human');
   },
@@ -110,3 +118,42 @@ it.each([{ maxAttempts: 5 }, { tokenBudget: 30000 }, { maxModelCalls: 9 }, { dea
     expect(() => loadLoopState(root)).toThrow('Malformed loop checkpoint');
   },
 );
+
+it('adopts a file-only review, replays the original decision, and keeps the accepted build readable without SQLite', async () => {
+  const { executeCommand } = await import('@/lib/agent-loop/commands');
+  const { JobStore } = await import('@/lib/agent-loop/job-store');
+  const runtime = globalThis as typeof globalThis & { forgeStore?: InstanceType<typeof JobStore> };
+  const prior = runtime.forgeStore;
+  const store = new JobStore(path.join(root, 'test.sqlite'));
+  runtime.forgeStore = store;
+  try {
+    beginLoop(root, { goal: 'Read an old project' });
+    const d = driver();
+    for (let step = 0; step < 5; step++) await advanceLoop(root, d);
+    const state = loadLoopState(root)!;
+    const legacy = { ...state };
+    for (const key of ['revision', 'takeovers', 'runner', 'initialInputsSha', 'previousBuildId', 'staged'] as const) {
+      delete legacy[key];
+    }
+    fs.writeFileSync(loopPaths(root).state, JSON.stringify(legacy));
+    const id = state.buildId!;
+    const html = readBuildDownload(root, id, 'html').content;
+    const command = { action: 'approve', commandId: crypto.randomUUID(), runId: state.id,
+      expectedRevision: 0, buildId: id, reviewed: true };
+    const first = executeCommand(root, command);
+    expect(first).toMatchObject({ status: 200, body: { phase: 'accepted', buildId: id } });
+    expect(executeCommand(root, command)).toEqual(first);
+    expect(loadLoopState(root)?.revision).toBe(1);
+    // A stale file projection cannot override the new database authority.
+    const projection = fs.readFileSync(loopPaths(root).state);
+    fs.writeFileSync(loopPaths(root).state, JSON.stringify(legacy));
+    expect(loadLoopState(root)?.phase).toBe('accepted');
+    fs.writeFileSync(loopPaths(root).state, projection);
+    runtime.forgeStore = undefined;
+    expect(loadLoopState(root)).toMatchObject({ phase: 'accepted', acceptedBuildId: id });
+    expect(readBuildDownload(root, id, 'html').content.equals(html)).toBe(true);
+  } finally {
+    runtime.forgeStore = prior;
+    store.close();
+  }
+});

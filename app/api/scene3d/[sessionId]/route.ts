@@ -1,12 +1,14 @@
 import fs from 'fs';
 import path from 'path';
-import { CONFIG } from '@/lib/config';
+import { projectRequestGuard as guard } from '@/lib/security/request';
 import { getWorkspace, restoreWorkspace } from '@/lib/workspace/manager';
-import { hasSessionCapability } from '@/lib/session/capability';
-import { compileScene3DOffline } from '@/lib/scene3d/offline';
+import { editGame, ProjectBusyError } from '@/lib/agent-loop/edit-guard';
+import { UnplayableLevelError } from '@/lib/scene3d/checks';
+import { CONFIG } from '@/lib/config';
+import { readBoundedJson } from '@/lib/security/bounded-body';
 import { trackBuild } from '@/lib/build/attempts';
-import { storeBuildArtifact } from '@/lib/build/artifacts';
-import { Scene3DConflictError, loadScene3D, saveScene3D, writeScene3DPreview } from '@/lib/scene3d/store';
+import { Scene3DConflictError, loadScene3D, saveScene3D, buildScene3D,
+  listSceneVersions, loadSceneVersion } from '@/lib/scene3d/store';
 
 async function workspaceRoot(sessionId: string): Promise<string | null> {
   const registered = getWorkspace(sessionId);
@@ -15,43 +17,23 @@ async function workspaceRoot(sessionId: string): Promise<string | null> {
   if (!fs.existsSync(path.join(root, 'agent.md'))) return null;
   return (await restoreWorkspace(sessionId)).workspacePath;
 }
-function guard(request: Request, sessionId: string, mutation: boolean): Response | null {
-  if (!CONFIG.validation.uuidPattern.test(sessionId)) {
-    return Response.json({ error: 'Invalid session ID' }, { status: 400 });
-  }
-  if (!hasSessionCapability(sessionId)) {
-    return Response.json({ error: 'Session capability required' }, { status: 403 });
-  }
-  if (mutation) {
-    const origin = request.headers.get('origin');
-    const target = request.headers.get('host') || new URL(request.url).host;
-    const protocol = (request.headers.get('x-forwarded-proto') ||
-      new URL(request.url).protocol.replace(':', '')).split(',')[0].trim();
-    let match = false;
-    try {
-      const url = origin ? new URL(origin) : null;
-      match = Boolean(url && url.host === target && url.protocol === protocol + ':' &&
-        url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password);
-    } catch { /* malformed Origin is denied */ }
-    if (!match || request.headers.get('sec-fetch-site') === 'cross-site') {
-      return Response.json({ error: 'Same-origin request required' }, { status: 403 });
-    }
-  }
-  return null;
-}
 function errorResponse(error: unknown): Response {
+  if (error instanceof UnplayableLevelError) {
+    return Response.json({ error: error.message, issues: error.issues }, { status: 422 });
+  }
+  if (error instanceof ProjectBusyError) return Response.json({ error: error.message }, { status: 423 });
   if (error instanceof Scene3DConflictError) {
     return Response.json({ error: error.message, conflict: true }, { status: 409 });
+  }
+  if (error instanceof Error && ('path' in error || 'syscall' in error)) {
+    return Response.json({ error: '3D storage unavailable. Check the workspace and retry.' }, { status: 500 });
   }
   const message = error instanceof Error ? error.message : '3D scene operation failed';
   return Response.json({ error: message.slice(0, 240) }, { status: 400 });
 }
 async function readPayload(request: Request) {
-  const length = Number(request.headers.get('content-length') || '0');
-  if (length > 110_000) throw new Error('3D scene request too large');
-  const raw: unknown = await request.json();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
-      JSON.stringify(raw).length > 110_000) {
+  const raw = await readBoundedJson(request, CONFIG.scene3d.maxRequestBytes, '3D scene request too large');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Expected bounded scene request');
   }
   return raw as { scene?: unknown; revision?: unknown };
@@ -62,7 +44,16 @@ export async function GET(request: Request, { params }: { params: { sessionId: s
   try {
     const root = await workspaceRoot(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
-    return Response.json(loadScene3D(root), { headers: { 'Cache-Control': 'no-store' } });
+    const query = new URL(request.url).searchParams;
+    const buildId = query.get('build');
+    const headers = { 'Cache-Control': 'private, no-store' };
+    if (buildId !== null) {
+      if (!CONFIG.validation.uuidPattern.test(buildId)) return Response.json({ error: 'Invalid build ID' }, { status: 400 });
+      try { return Response.json(loadSceneVersion(root, buildId), { headers }); }
+      catch { return Response.json({ error: '3D version unavailable' }, { status: 404 }); }
+    }
+    if (query.get('versions') === '1') return Response.json({ versions: listSceneVersions(root) }, { headers });
+    return Response.json(loadScene3D(root), { headers });
   } catch {
     return Response.json({ error: 'Unable to load 3D scene' }, { status: 500 });
   }
@@ -85,17 +76,10 @@ export async function POST(request: Request, { params }: { params: { sessionId: 
     const { scene, revision } = await readPayload(request);
     const root = await workspaceRoot(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
-    const { saved, buildId } = trackBuild(root, () => {
-      const html = compileScene3DOffline(scene);
-      const saved = saveScene3D(root, scene, revision as string);
-      const artifact = storeBuildArtifact(root, html, 'threejs');
-      writeScene3DPreview(root, html);
-      return { saved, buildId: artifact.buildId, success: true };
-    });
+    const saved = editGame(root, () => trackBuild(root, () => buildScene3D(root, scene, revision as string)));
     return Response.json({
       ...saved,
-      buildId,
-      previewUrl: '/api/preview/' + params.sessionId + '?scene3d=' + saved.revision.slice(0, 12),
+      previewUrl: '/api/preview/' + params.sessionId + '?build=' + saved.buildId,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return errorResponse(error); }
 }

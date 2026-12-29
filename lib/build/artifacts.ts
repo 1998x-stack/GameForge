@@ -2,8 +2,10 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { CONFIG } from '@/lib/config';
+import { MAX_SCENE_BYTES } from '@/lib/scene3d/model';
 import { validateWorkspacePath } from '@/lib/security/validation';
 import { zipFiles } from './zip';
+import { publishBuildFiles, recoverPublication } from './publication';
 
 export type GameEngine = '2d' | 'threejs';
 export interface GameBuildManifest {
@@ -14,6 +16,7 @@ export interface GameBuildManifest {
   htmlBytes: number;
   htmlSha256: string;
   offline: boolean;
+  sceneSha256?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,13 +40,17 @@ function buildDir(root: string, buildId: string): string {
   return workspaceFile(root, 'output/builds/' + buildId);
 }
 function manifestFile(root: string, buildId: string): GameBuildManifest {
+  if (!UUID.test(buildId)) throw new Error('Invalid build ID');
   const file = regularFile(root, 'output/builds/' + buildId + '/manifest.json');
+  if (fs.statSync(file).size > 4096) throw new Error('Invalid build manifest');
   const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as GameBuildManifest;
   if (manifest.schemaVersion !== 1 || manifest.buildId !== buildId ||
       !/^[a-f0-9]{64}$/.test(manifest.htmlSha256) ||
       !Number.isSafeInteger(manifest.htmlBytes) || manifest.htmlBytes < 0 ||
       manifest.htmlBytes > CONFIG.build.maxHtmlBytes ||
-      !['2d', 'threejs'].includes(manifest.engine)) {
+      !['2d', 'threejs'].includes(manifest.engine) ||
+      (manifest.sceneSha256 !== undefined &&
+        (manifest.engine !== 'threejs' || !/^[a-f0-9]{64}$/.test(manifest.sceneSha256)))) {
     throw new Error('Invalid build manifest');
   }
   return manifest;
@@ -51,12 +58,17 @@ function manifestFile(root: string, buildId: string): GameBuildManifest {
 
 /** Materialize immutable, versioned HTML + ZIP from the exact successfully built HTML. */
 export function storeBuildArtifact(
-  root: string, html: string, engine: GameEngine, buildId = crypto.randomUUID(),
+  root: string, html: string, engine: GameEngine, buildId = crypto.randomUUID(), activate = true,
+  sceneJson?: string,
 ): GameBuildManifest {
   if (!UUID.test(buildId)) throw new Error('Invalid build ID');
   if (engine !== '2d' && engine !== 'threejs') throw new Error('Unknown game engine');
   requireOutput(root);
   const htmlBuffer = Buffer.from(html, 'utf8');
+  const scene = sceneJson === undefined ? undefined : Buffer.from(sceneJson, 'utf8');
+  if (scene && (engine !== 'threejs' || !scene.length || scene.length > MAX_SCENE_BYTES)) {
+    throw new Error('Invalid scene snapshot');
+  }
   if (!htmlBuffer.length || htmlBuffer.length > CONFIG.build.maxHtmlBytes) {
     throw new Error('HTML build exceeds size limit');
   }
@@ -65,6 +77,7 @@ export function storeBuildArtifact(
     htmlBytes: htmlBuffer.length, htmlSha256: digest(htmlBuffer),
     // 2D game scripts may still request external URLs at runtime.
     offline: engine === 'threejs',
+    ...(scene && { sceneSha256: digest(scene) }),
   };
   const builds = workspaceFile(root, 'output/builds');
   fs.mkdirSync(builds, { recursive: true, mode: 0o700 });
@@ -81,6 +94,7 @@ export function storeBuildArtifact(
     ) },
   ];
   if (engine === 'threejs') {
+    if (scene) entries.push({ name: 'scene3d.json', data: scene });
     entries.push({
       name: 'LICENSE-THREE.txt',
       data: fs.readFileSync(path.join(process.cwd(), 'vendor', 'THREE_LICENSE.txt')),
@@ -91,31 +105,42 @@ export function storeBuildArtifact(
   fs.mkdirSync(stageDir, { mode: 0o700 });
   try {
     fs.writeFileSync(path.join(stageDir, 'index.html'), htmlBuffer, { flag: 'wx', mode: 0o600 });
+    if (scene) fs.writeFileSync(path.join(stageDir, 'scene3d.json'), scene, { flag: 'wx', mode: 0o600 });
     fs.writeFileSync(path.join(stageDir, 'manifest.json'), manifestText, { flag: 'wx', mode: 0o600 });
     fs.writeFileSync(path.join(stageDir, 'game.zip'), zip, { flag: 'wx', mode: 0o600 });
     fs.writeFileSync(path.join(stageDir, 'game.zip.sha256'), digest(zip) + '\n', { flag: 'wx', mode: 0o600 });
-    fs.renameSync(stageDir, finalDir);
+    if (activate) publishBuildFiles(root, manifest, htmlBuffer, scene, true);
+    else fs.renameSync(stageDir, finalDir);
   } finally {
     if (fs.existsSync(stageDir)) fs.rmSync(stageDir, { recursive: true, force: true });
-  }
-
-  // A failed latest pointer update does not invalidate the immutable archive.
-  const latest = workspaceFile(root, 'output/latest.json');
-  const temp = workspaceFile(root, 'output/.latest-' + buildId + '.tmp');
-  try {
-    fs.writeFileSync(temp, manifestText, { flag: 'wx', mode: 0o600 });
-    fs.renameSync(temp, latest);
-  } finally {
-    if (fs.existsSync(temp)) fs.rmSync(temp, { force: true });
   }
   return manifest;
 }
 
+/** Promote an immutable candidate only after rechecking it under the worker lease. */
+export function activateCandidate(root: string, buildId: string) {
+  const manifest = manifestFile(root, buildId);
+  const html = readBuildDownload(root, buildId, 'html').content;
+  if (manifest.engine !== '2d') throw new Error('Expected a 2D candidate');
+  publishBuildFiles(root, manifest, html, undefined, false);
+}
+
+export function readSceneSnapshot(root: string, buildId: string) {
+  const manifest = manifestFile(root, buildId);
+  if (!manifest.sceneSha256) throw new Error('3D snapshot unavailable');
+  const file = regularFile(root, 'output/builds/' + buildId + '/scene3d.json');
+  if (fs.statSync(file).size > MAX_SCENE_BYTES) throw new Error('Invalid scene snapshot');
+  const data = fs.readFileSync(file);
+  if (digest(data) !== manifest.sceneSha256) throw new Error('Scene snapshot failed integrity check');
+  return { scene: JSON.parse(data.toString('utf8')) as unknown, manifest };
+}
+
 export function readLatestBuild(root: string): GameBuildManifest | null {
   requireOutput(root);
+  recoverPublication(root);
   const latest = workspaceFile(root, 'output/latest.json');
   if (!fs.existsSync(latest)) return null;
-  if (!fs.lstatSync(latest).isFile()) throw new Error('Invalid latest build pointer');
+  if (!fs.lstatSync(latest).isFile() || fs.statSync(latest).size > 4096) throw new Error('Invalid latest build pointer');
   const pointer = JSON.parse(fs.readFileSync(latest, 'utf8')) as GameBuildManifest;
   if (!pointer.buildId || !UUID.test(pointer.buildId)) throw new Error('Invalid latest build ID');
   const actual = manifestFile(root, pointer.buildId);
@@ -139,9 +164,9 @@ export function readBuildDownload(
     throw new Error('Built HTML failed integrity check');
   }
   if (format === 'zip') {
-    const checksum = fs.readFileSync(
-      regularFile(root, 'output/builds/' + buildId + '/game.zip.sha256'), 'utf8',
-    ).trim();
+    const digestPath = regularFile(root, 'output/builds/' + buildId + '/game.zip.sha256');
+    if (fs.statSync(digestPath).size > 128) throw new Error('Invalid ZIP checksum');
+    const checksum = fs.readFileSync(digestPath, 'utf8').trim();
     if (!/^[a-f0-9]{64}$/.test(checksum) || digest(content) !== checksum) {
       throw new Error('Built ZIP failed integrity check');
     }

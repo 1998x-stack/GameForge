@@ -13,7 +13,25 @@ The container starts Chromium, intercepts the synthetic document route,
 blocks other browser requests and executes bounded key/click/wait actions.
 It writes one small JSON report to stdout. The host validates contract hash,
 game hash, scenario IDs, assertion metadata and result consistency *before*
-saving evidence in output/playtests/<run-uuid>.json.
+saving evidence in output/playtests/<run-uuid>.json. For a failed scenario
+the parent can request bounded JPEG evidence, validate its size and signature
+and store it alongside the report. The game cannot select a host path.
+
+### Interrupted container creation
+
+[Docker removes a container on exit with `--rm`](https://docs.docker.com/reference/cli/docker/container/run/#rm).
+If the launching process dies between container creation and start, the worker
+can remain in the `created` state. The studio records each real sandbox UUID,
+PID and temporary directory in the private SQLite database before launch. A
+matching `dev.gameforge.sandbox` label is passed to the worker.
+
+When an image is configured, the scheduler checks abandoned runs after a
+grace period. It requires an exact local record and temporary root, a dead
+owner or a terminated CLI, and matching name and label. Only a container
+still in `created` is removed by its full ID, without force. A running worker
+is left alone. An unavailable daemon or unexpected files leave the cleanup
+record for a later check. Keep TMPDIR consistent across server restarts.
+Pre-upgrade unlabeled containers require operator review.
 
 ### Production fail-closed configuration
 
@@ -87,10 +105,14 @@ cancelled and interrupted states. At most 2 concurrent containers and
 written and persist across restarts. Running/queued receipts without an
 in-memory owner are marked INTERRUPTED and **not replayed automatically**.
 
-This is a single Node-process in-memory queue with durable status receipts,
-not a Redis/Kafka database-backed distributed scheduler. Cross-worker
-coordination, global fairness and retained cancellation across restarts are
-still future work.
+Manual test receipts and their cancellation handles belong to the originating
+process. Route manual console requests to that process. Forge, the manual
+console and contract-based agent tests share a FIFO limit in the local SQLite
+database. All three paths compete for two execution slots and up to twelve
+waiting tickets. Forge also has a durable job queue, renewable leases and
+startup recovery for safe steps. Recovery excludes paid operations with
+unknown outcomes. Use a single host and a persistent local disk.
+See [local verification](local-delivery.md) for recovery and load tests.
 
 ## Existing flow integration
 
