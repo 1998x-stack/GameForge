@@ -316,10 +316,13 @@ export function durableBuildDownload(projectId:string,buildId:string,format:'htm
     return format==='html'?artifact.html:artifact.zip;
   } finally {store.close();}
 }
-export function durablePreview(projectId:string) {
+export function visibleDurableBuild(projectId: string) {
   const data=durableMetadata(projectId);
   if (!data) return null;
-  const visible=['awaiting-approval','accepted'].includes(data.run.phase)?data.run:data.accepted;
+  return ['awaiting-approval', 'accepted'].includes(data.run.phase) ? data.run : data.accepted;
+}
+export function durablePreview(projectId:string) {
+  const visible = visibleDurableBuild(projectId);
   return visible?checkedBuild(privateVerifyRoot(),visible,visible.phase==='accepted').html.content.toString('utf8'):null;
 }
 export function approveDurableVerify(projectId:string,workspace:string,input:{commandId:string;runId:string;expectedRevision:number;candidateBuildId:string;reportId:string;reviewed:boolean}) {

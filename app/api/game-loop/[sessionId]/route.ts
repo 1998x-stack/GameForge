@@ -1,4 +1,4 @@
-import { readDurableProject } from '@/lib/agent-loop/durable-verify';
+import { durableMetadata, readDurableProject } from '@/lib/agent-loop/durable-verify';
 import { projectRequestGuard } from '@/lib/security/request';
 import { existingWorkspaceRoot } from '@/lib/workspace/projects';
 import { CommandError, executeCommand } from '@/lib/agent-loop/commands';
@@ -21,6 +21,9 @@ export async function POST(request: Request, { params }: { params: { sessionId: 
   try {
     const root = existingWorkspaceRoot(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
+    if (durableMetadata(params.sessionId)) {
+      return Response.json({ error: 'Durable Verify requires the Forge command service' }, { status: 409 });
+    }
     const { body, status } = executeCommand(root, await request.json().catch(() => null), true);
     return Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {

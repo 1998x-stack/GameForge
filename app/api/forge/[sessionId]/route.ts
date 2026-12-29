@@ -71,10 +71,18 @@ export async function GET(request: Request, { params }: Context) {
     const design = fs.existsSync(designFile)
       ? parseGameDesignDocument(readJson(designFile, CONFIG.forge.maxDesignBytes)) : null;
     const durable = readDurableProject(params.sessionId);
-    if (durable) return json({ ...durable, history:[...durable.history,...recentRuns(root)],
-      versions: [], sourceRevision: sha256(readLoopSource(root)), jobStatus: durable.running ? 'running' : 'idle',
-      sourceChanged: durable.state.activeSha !== sha256(readLoopSource(root)),
-      hasSource:!!readLoopSource(root).trim(), design:design && {title:design.title,genre:design.genre,controls:design.controls,acceptance:design.acceptance,coverage:compileGameDesign(design).coverage} });
+    const source = readLoopSource(root);
+    const sourceRevision = sha256(source);
+    const common = {
+      sourceRevision, hasSource: !!source.trim(),
+      design: design && { title: design.title, genre: design.genre, controls: design.controls,
+        acceptance: design.acceptance, coverage: compileGameDesign(design).coverage },
+    };
+    if (durable) return json({
+      ...common, ...durable, history: [...durable.history, ...recentRuns(root)],
+      versions: [], jobStatus: durable.running ? 'running' : 'idle',
+      sourceChanged: durable.state.activeSha !== sourceRevision,
+    });
     let report: QualityReport | null = null;
     if (state?.reportId && CONFIG.validation.uuidPattern.test(state.reportId)) {
       const file = validateWorkspacePath('output/playtests/' + state.reportId + '.json', root, true);
@@ -88,17 +96,14 @@ export async function GET(request: Request, { params }: Context) {
         }
       } catch { /* Keep the recovery UI available if test evidence is missing. */ }
     }
-    const source = readLoopSource(root);
     const job = currentStore()?.job(projectKey(root));
     return json({
       versions: currentStore()?.versions(projectKey(root), state?.acceptedBuildId) ?? [],
       jobStatus: job?.status ?? 'idle',
       lastHeartbeat: job?.status === 'running' ? new Date(job.updated).toISOString() : undefined,
       execution: job?.epoch,
-      state, history: recentRuns(root), running: isRunning(root), hasSource: !!source.trim(), report,
-      sourceChanged: !!state && state.activeSha !== sha256(source), sourceRevision: sha256(source),
-      design: design && { title: design.title, genre: design.genre, controls: design.controls, acceptance: design.acceptance,
-        coverage: compileGameDesign(design).coverage },
+      ...common, state, history: recentRuns(root), running: isRunning(root), report,
+      sourceChanged: !!state && state.activeSha !== sourceRevision,
     });
   } catch {
     return error('Unable to read workflow. Check game.design.json and saved evidence.');

@@ -1,3 +1,4 @@
+import { visibleDurableBuild } from '@/lib/agent-loop/durable-verify';
 import { agentSessions, readJsonl, jsonlExists } from '@/lib/session-store';
 import type { AgentMessage } from '@/lib/agent/types';
 import { existingWorkspaceRoot, projectDetails } from '@/lib/workspace/projects';
@@ -74,7 +75,7 @@ export async function GET(
   const { title, surface, buildFailed, genre } = projectDetails(sessionId, wsPath);
   const outputPath = path.join(wsPath, 'output', 'index.html');
   try {
-    await fs.access(outputPath);
+    if (!visibleDurableBuild(sessionId)?.buildId) await fs.access(outputPath);
     gameUrl = `/api/preview/${sessionId}`;
     hasBuild = true;
   } catch {
