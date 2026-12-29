@@ -1,5 +1,6 @@
 import { agentSessions, readJsonl, jsonlExists } from '@/lib/session-store';
-import { getWorkspace } from '@/lib/workspace/manager';
+import type { AgentMessage } from '@/lib/agent/types';
+import { existingWorkspaceRoot, projectDetails } from '@/lib/workspace/projects';
 import { execSync } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
@@ -9,15 +10,29 @@ import { hasSessionCapability } from '@/lib/session/capability';
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function formatMessages(history: Array<{ role: string; content: string; tool_calls?: unknown; reasoning_content?: string }>) {
-  return history
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({
-      role: m.role,
-      content: m.content,
-      tool_calls: m.tool_calls,
-      reasoning_content: m.reasoning_content,
-    }));
+function formatMessages(history: AgentMessage[]) {
+  // Match only the contiguous tool replies for this turn. IDs may repeat in later turns.
+  return history.flatMap((message, index) => {
+    if (message.role !== 'assistant' && message.role !== 'user') return [];
+    const build = message.tool_calls?.filter(call => call.name === 'build_game').at(-1);
+    let buildResult: boolean | undefined;
+    if (build?.id) {
+      for (let i = index + 1; history[i]?.role === 'tool'; i++) {
+        if (history[i].tool_call_id !== build.id) continue;
+        const result = history[i].content;
+        if (/^BUILD SUCCESS\b/.test(result)) buildResult = true;
+        if (/^(BUILD (FAILED|CRASHED)\b|Error:)/.test(result)) buildResult = false;
+        break;
+      }
+    }
+    return [{
+      role: message.role,
+      content: message.content,
+      tool_calls: message.tool_calls,
+      reasoning_content: message.reasoning_content,
+      buildResult,
+    }];
+  });
 }
 
 export async function GET(
@@ -34,10 +49,8 @@ export async function GET(
     return NextResponse.json({ error: 'Session capability required' }, { status: 403 });
   }
 
-  const workspace = getWorkspace(sessionId);
-  const hasWorkspaceDir = workspace !== null;
-
-  if (!hasWorkspaceDir && !jsonlExists(sessionId)) {
+  const wsPath = existingWorkspaceRoot(sessionId);
+  if (!wsPath) {
     return NextResponse.json({ error: 'Session not found' }, { status: 404 });
   }
 
@@ -58,8 +71,7 @@ export async function GET(
   let todoContent: string | null = null;
   let gitPagesUrl: string | null = null;
 
-  const wsPath = workspace?.workspacePath ??
-    path.join(process.cwd(), 'user_space', sessionId);
+  const { title, surface, buildFailed } = projectDetails(sessionId, wsPath);
   const outputPath = path.join(wsPath, 'output', 'index.html');
   try {
     await fs.access(outputPath);
@@ -103,20 +115,19 @@ export async function GET(
     // no git remote
   }
 
-  let createdAt: string | null = workspace?.createdAt?.toISOString() ?? null;
-  if (!createdAt && jsonlExists(sessionId)) {
-    try {
-      const stat = await fs.stat(
-        path.join(process.cwd(), 'user_space', sessionId, 'session.jsonl'),
-      );
-      createdAt = stat.birthtime.toISOString();
-    } catch {
-      // ignore
-    }
+  let createdAt: string | null = null;
+  try {
+    const stat = await fs.stat(jsonlExists(sessionId) ? path.join(wsPath, 'session.jsonl') : wsPath);
+    createdAt = stat.birthtime.toISOString();
+  } catch {
+    // Creation time is optional for legacy projects.
   }
 
   return NextResponse.json({
     sessionId,
+    title,
+    surface,
+    buildFailed,
     source: jsonlExists(sessionId) ? 'jsonl' : 'memory',
     createdAt,
     gameUrl,
@@ -127,5 +138,5 @@ export async function GET(
     hasTodo,
     todoContent,
     gitPagesUrl,
-  });
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

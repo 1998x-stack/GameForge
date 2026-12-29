@@ -5,6 +5,26 @@
 // Import from this file instead of hardcoding values.
 
 export const CONFIG = {
+  sandbox: {
+    maxHtmlBytes: 1_000_000,
+    maxProtocolBytes: 500_000,
+    maxConcurrent: 2,
+    maxQueued: 12,
+    timeoutMs: 40_000,
+    dispatchWaitMs: 40_000,
+  },
+  forge: {
+    templates: ['snake', 'breakout', '2048', 'tetris'] as const,
+    pollMs: 1200,
+    maxSteps: 24,
+    historyLimit: 12,
+    maxScreenshotBytes: 512_000,
+    maxReportBytes: 2_000_000,
+    maxDesignBytes: 64_000,
+    maxConcurrent: 3,
+    modelTimeoutMs: 60_000,
+    durable: { leaseMs: 30_000, heartbeatMs: 10_000, pollMs: 250, maxInputFiles: 256 },
+  },
   // ── Agent loop ──
   agent: {
     maxIterations: 10,

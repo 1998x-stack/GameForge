@@ -33,9 +33,19 @@ export default function Scene3DEditor({
   const iframe = useRef<HTMLIFrameElement>(null);
   const sceneRef = useRef<Scene3D | null>(null);
   // The iframe loads once per session and receives bounded JSON updates.
-  const iframeHtml = useMemo(() => compileScene3D(starterScene3D(), true), [sessionId]);
+  const iframeHtml = useMemo(() => compileScene3D(starterScene3D(), true), []);
   const selected = scene?.objects.find(obj => obj.id === selectedId) ?? null;
   const dirty = Boolean(scene && saved && JSON.stringify(scene) !== JSON.stringify(saved));
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
 
   useEffect(() => { sceneRef.current = scene; }, [scene]);
   const load = useCallback(async () => {

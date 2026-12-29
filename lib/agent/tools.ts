@@ -15,7 +15,7 @@ import { injectPerfMonitor, extractPerfMetrics } from '@/lib/runtime/perf-monito
 import { generateTextReport } from '@/lib/runtime/report-generator';
 import { getBrowserPool } from '@/lib/runtime/browser-pool';
 import { parseGameTestContract } from '@/lib/runtime/game-contract';
-import { runGameQuality } from '@/lib/runtime/quality-runner';
+import { runIsolatedQuality, sandboxMode } from '@/lib/sandbox/runner';
 import { runDetectionRules, type RuntimeIssue } from '@/lib/runtime/engine';
 import { validateBaseUrl, validateWorkspacePath, redactSecrets } from '@/lib/security/validation';
 import { executeTool } from './tool-kernel';
@@ -273,8 +273,18 @@ async function readFileHandler(args: Record<string, unknown>, root: string) {
   }
   return result.join('\n');
 }
+function editableFile(file: string, root: string) {
+  validatePath(file, root);
+  const target = validateWorkspacePath(file, root, true);
+  const relative = path.relative(fs.realpathSync(root), target);
+  if (relative.split(path.sep)[0].toLowerCase() === 'output' ||
+      ['agent.md', 'session.jsonl'].includes(relative.toLowerCase())) {
+    throw new Error('This file is managed by the studio');
+  }
+  return target;
+}
 async function writeFileHandler(args: Record<string, unknown>, root: string) {
-  const p = validatePath(String(args.path), root);
+  const p = editableFile(String(args.path), root);
   const overwrite = args.overwrite === true;
   if (!overwrite && fs.existsSync(p)) {
     throw new Error(
@@ -290,7 +300,7 @@ async function writeFileHandler(args: Record<string, unknown>, root: string) {
   return `Successfully wrote ${p}`;
 }
 async function editFileHandler(args: Record<string, unknown>, root: string) {
-  const p = validatePath(String(args.path), root);
+  const p = editableFile(String(args.path), root);
   const oldStr = String(args.old_str);
   const newStr = String(args.new_str);
   const cur = fs.readFileSync(p, 'utf-8');
@@ -880,12 +890,19 @@ async function gameRuntimeHandler(
         throw new Error('game.test.json exceeds 64 KB');
       }
       const contract = parseGameTestContract(JSON.parse(source));
-      const result = await runGameQuality({ workspaceRoot: root, html, contract });
+      const result = await runIsolatedQuality({ workspaceRoot: root, html, contract, signal: config.signal });
       return result.text;
     } catch (error) {
       return 'GAME TEST CONTRACT ERROR: ' +
         (error instanceof Error ? error.message : String(error)).slice(0, 400);
     }
+  }
+
+  // Stage 4: the legacy heuristic path runs untrusted JS in the host browser
+  // pool. Never silently use it when isolation is required.
+  if (sandboxMode() === 'required') {
+    return 'ISOLATION REQUIRED: legacy heuristic playtests are disabled. ' +
+      'Create and validate game.test.json using the game_design compile action.';
   }
 
   // Analyze game code to determine test approach

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Settings, Plus, Loader2, ChevronDown, ChevronRight, Copy, Check, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
+import { Send, Settings, FolderOpen, Loader2, ChevronDown, ChevronRight, Copy, Check, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
 
 export interface ToolCall {
   name: string;
@@ -308,10 +308,10 @@ export default function ChatPanel({
       <header className="flex items-center justify-between px-4 py-3 border-b border-panel-border shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded bg-gradient-to-br from-panel-accent to-orange-500 flex items-center justify-center text-xs font-bold text-white">
-            GS
+            GF
           </div>
           <h1 className="text-sm font-semibold text-panel-text tracking-tight">
-            AI Game Studio
+            GameForge
           </h1>
         </div>
 
@@ -319,10 +319,10 @@ export default function ChatPanel({
           <button
             onClick={onNewGame}
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-panel-muted hover:text-panel-text hover:bg-white/5 rounded transition-colors"
-            aria-label="Start a new game session"
+            aria-label="Back to Projects"
           >
-            <Plus className="w-3.5 h-3.5" />
-            New Game
+            <FolderOpen className="w-3.5 h-3.5" />
+            Projects
           </button>
           <button
             onClick={onOpenSettings}

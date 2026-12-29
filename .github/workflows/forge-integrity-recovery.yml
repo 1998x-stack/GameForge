@@ -1,0 +1,53 @@
+name: Forge integrity and legacy recovery gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage/gameforge]
+    paths:
+      - '.github/workflows/forge-integrity-recovery.yml'
+      - 'lib/agent-loop/durable-verify.ts'
+      - 'lib/agent-loop/job-store.mjs'
+      - 'scripts/forge-recovery-smoke.mjs'
+permissions:
+  contents: read
+jobs:
+  integrity-backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker build --file sandbox/Dockerfile --tag ai-game-recovery:ci .
+      - name: Pin worker image
+        run: echo "AI_GAME_SANDBOX_IMAGE=$(docker image inspect --format='{{.Id}}' ai-game-recovery:ci)" >> "$GITHUB_ENV"
+      - run: npm run build
+        env:
+          AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
+      - name: Real candidate tamper rejection and paused-volume restore
+        env:
+          AI_GAME_DURABLE_VERIFY: '1'
+          AI_GAME_RELEASE_SHA: ${{ github.sha }}
+          FORGE_RECOVERY_BOUNDARY: before-container-launch
+          FORGE_RECOVERY_INTEGRITY: '1'
+        run: node scripts/forge-recovery-smoke.mjs
+  legacy-100-restarts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+        env:
+          AI_GAME_SESSION_SECRET: ci-only-secret-not-for-production
+      - name: Preserve original project state and no-image refusal across 100 restarts
+        run: node scripts/projects-smoke.mjs 100

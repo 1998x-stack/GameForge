@@ -1,0 +1,11 @@
+# Arena Survival — reference V0 candidate
+
+Trusted, standalone synthetic fixture. No Charger, model, credentials, external assets, network calls in core, or user workspace migration. This is not a frozen Mission 001 acceptance baseline until independently reviewed.
+
+From the repository root, serve the files on localhost (e.g. `python3 -m http.server 8000 --bind 127.0.0.1`, in an isolated trusted checkout with no user data or credentials) and open `http://127.0.0.1:8000/workspace/reference-games/roguelite/`. Arrow keys or WASD move; Space attacks; Pause and Restart are available. The manual mode does not expose a test API. The synthetic `?test=1` mode drives the same environment and rendering adapter without the animation clock.
+
+60 Hz and the current integer arena, speed, damage and cooldown values are pilot design choices, not an approved Charger contract. The fixed V0 config is the only currently supported config. Snapshot restore is verifier-facing; visible observations omit the RNG. A bounded event cursor rejects expired history. Replay checks initial/config/final SHA-256 and each checkpoint/event batch. Core/version tags identify protocol compatibility; a Git SHA identifies the actual sources.
+
+Reproduce with Node 22+: `node --test scripts/roguelite-v0.test.mjs`. After `npm ci` and `npx playwright install --with-deps chromium`, run `node --test scripts/roguelite-browser.test.mjs`. The 100 cases are 20 seeds (1..20) × 5 declared policies, 20 × 30 ticks each, with 2,000 checkpoints. Identical logic in two runtimes is a parity test, not independent proof that all game rules are correct. Independent wall, HP/death/restart checks and real input/pixel checks are included. Human gameplay review, frozen acceptance contract, complete mutation registry, resource/trace integration into the trusted verifier and additional tests remain open.
+
+Local initial test failed because GEP did not yet exist, then all three Node tests passed, including the 100 headless traces. Local Chromium launch was successful but browser navigation was blocked by administrator policy (ERR_BLOCKED_BY_ADMINISTRATOR); do not infer browser parity from local Node results. The dedicated GitHub Actions workflow is the real browser gate. No paid calls or public release.

@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { CONFIG } from '@/lib/config';
 import path from 'path';
 import crypto from 'crypto';
 import type { Page } from 'playwright';
@@ -105,6 +106,7 @@ export interface RunGameQualityInput {
   workspaceRoot: string;
   html: string;
   contract: GameTestContract;
+  captureFailures?: boolean;
 }
 
 export async function runGameQuality(input: RunGameQualityInput): Promise<{
@@ -143,9 +145,7 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
           errors.push(message.text().slice(0, 400));
         }
       });
-      // A plain about:blank setContent page has an opaque origin and cannot
-      // use localStorage. Serve only the in-memory entry document through a
-      // route on a fixed .localhost URL; all other network requests are denied.
+      // Match the opaque preview origin and deny external network access.
       const entryUrl = 'http://ai-game.localhost/';
       let entryServed = false;
       await page.route('**/*', (route) => {
@@ -155,6 +155,7 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
           entryServed = true;
           return route.fulfill({
             status: 200, contentType: 'text/html; charset=utf-8',
+            headers: { 'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:" },
             body: injectSeed(html, contract.seed),
           });
         }
@@ -175,10 +176,10 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
       result.status = result.checks.some((check) => !check.passed) || errors.length > 0
         ? 'failed' : 'passed';
 
-      if (contract.captureScreenshots && result.status !== 'passed') {
+      if ((input.captureFailures || contract.captureScreenshots) && result.status !== 'passed') {
         const screenshot = await page.screenshot({ type: 'jpeg', quality: 60 });
         // Restrict evidence size. Do not store unlimited screenshots.
-        if (screenshot.length <= 512_000) {
+        if (screenshot.length <= CONFIG.forge.maxScreenshotBytes) {
           const relative = 'output/playtests/' + runId + '-' + scenario.id + '.jpg';
           const location = validateWorkspacePath(relative, workspaceRoot, true);
           fs.mkdirSync(path.dirname(location), { recursive: true });

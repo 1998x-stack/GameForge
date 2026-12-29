@@ -5,11 +5,11 @@ import os from 'os';
 import path from 'path';
 
 vi.mock('@/lib/session/capability', () => ({ hasSessionCapability: vi.fn() }));
-vi.mock('@/lib/workspace/manager', () => ({
-  getWorkspace: vi.fn(), restoreWorkspace: vi.fn(),
+vi.mock('@/lib/workspace/projects', () => ({
+  existingWorkspaceRoot: vi.fn(),
 }));
 import { hasSessionCapability } from '@/lib/session/capability';
-import { getWorkspace } from '@/lib/workspace/manager';
+import { existingWorkspaceRoot } from '@/lib/workspace/projects';
 import { GET, PUT } from '@/app/api/design-board/[sessionId]/route';
 import { BoardConflictError, loadDesignBoard, saveDesignBoard } from '@/lib/design-board/store';
 
@@ -23,8 +23,7 @@ function workspace() {
   fs.writeFileSync(path.join(root, 'assets', 'sprite.png'), 'test');
   fs.copyFileSync(path.join(process.cwd(), 'workspace', 'templates', 'snake', 'design.json'),
     path.join(root, 'game.design.json'));
-  vi.mocked(getWorkspace).mockReturnValue({ sessionId: id, workspacePath: root,
-    createdAt: new Date(), lastActiveAt: new Date() });
+  vi.mocked(existingWorkspaceRoot).mockReturnValue(root);
   return root;
 }
 function req(method: 'GET'|'PUT', payload?: unknown, origin?: string) {

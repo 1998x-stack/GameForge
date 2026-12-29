@@ -1,3 +1,4 @@
+import { CONFIG } from '@/lib/config';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -25,7 +26,20 @@ export function capabilityCookieName(sessionId: string): string {
 export function hasSessionCapability(sessionId: string): boolean {
   if (process.env.NODE_ENV === 'test') return true;
   const value = cookies().get(capabilityCookieName(sessionId))?.value;
-  if (!value) return false;
+  return !!value && matchesSignature(sessionId, value);
+}
+
+export function verifiedSessionIds(): string[] {
+  const ids = new Set<string>();
+  for (const { name, value } of cookies().getAll()) {
+    if (!name.startsWith(COOKIE_PREFIX)) continue;
+    const id = name.slice(COOKIE_PREFIX.length);
+    if (CONFIG.validation.uuidPattern.test(id) && matchesSignature(id, value)) ids.add(id);
+  }
+  return [...ids];
+}
+
+function matchesSignature(sessionId: string, value: string): boolean {
   const expected = signature(sessionId);
   const supplied = Buffer.from(value);
   const trusted = Buffer.from(expected);

@@ -1,8 +1,12 @@
-# 🎮 AI Game Studio
+# GameForge · AI-Native 游戏研发与测试平台
 
-> **Natural Language to Playable Games — Chat to develop, see it play instantly.**
+> 从需求到可复现的浏览器验收，保留测试证据，交由创作者审核。
 >
-> *用自然语言创造 HTML5 游戏 — 对话即开发，所见即所得。*
+> [工程交接](docs/gameforge-handoff.md) · [下一阶段实施规格](docs/gameforge-next.md) · [产品规格与实现计划](docs/gameforge.md) · [Projects 设计](docs/projects.md)
+
+**Local walkthrough** — Run `npm ci`, `npx playwright install chromium` and `npm run dev` from a clean checkout. Open Projects → New game → Create draft. In Forge, choose Load design → Build & verify locally. Check the game in Game Preview before accepting. This path uses no provider key. Development with DeepSeek requires credentials and can incur charges. Keep the Node process running for background work.
+
+**本地体验** — 在 Projects 新建项目，在 Forge 加载设计并选择本地构建验收。测试结果和手动检查项分开显示。查看预览后再决定接受或恢复源码。项目列表依赖当前浏览器的访问凭证。
 
 <p align="center">
   <img src="https://img.shields.io/github/stars/1998x-stack/ai-game?style=for-the-badge&color=e94560" alt="Stars">
@@ -14,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/ai-game-screenshot.png" alt="AI Game Studio Screenshot" width="100%" style="border-radius: 12px; box-shadow: 0 0 60px rgba(233, 69, 96, 0.15);" />
+  <img src="docs/images/gameforge-projects.png" alt="GameForge Projects" width="100%" style="border-radius: 12px; box-shadow: 0 0 60px rgba(233, 69, 96, 0.15);" />
 </p>
 
 <p align="center">
@@ -315,6 +319,7 @@ spritesheets with frame coordinates. Catalog and blobs remain file-native;
 duplicates are reused and unsafe content is rejected. See
 [Stage 3.1 developer guide](docs/stage-3.1-asset-pipeline.md).
 
+
 ## P3 · Generated-asset symlink boundary (2026-11-09)
 
 The generated-game packager now uses `lstat` before reading scripts and assets, and explicitly refuses symbolic links for the top-level `scripts/` and `assets/` directories. Without that check, `readFileSync`/`statSync` could follow an imported symlink outside an individual game workspace and embed an external file into the assembled HTML, potentially exposing local information in the preview. Tests build temporary external targets, confirm refusal and ensure the resulting HTML does not contain marker data. The original build rules, size limits and atomic successful output remain in place.
@@ -326,3 +331,16 @@ npm run typecheck
 ```
 
 This is a targeted file-system boundary regression, **not** a complete security audit of the API, sessions, agents or generated code. The production deployment still requires a server and separate secret management.
+
+## Stage 4.0 — Docker-isolated playtests and cancellable jobs
+
+For production, set AI_GAME_SANDBOX_MODE=required and pin a locally built
+AI_GAME_SANDBOX_IMAGE to an immutable SHA-256. The Stage 2.1 contract runs
+inside a resource-limited, nonroot network-disabled Docker worker; verified
+JSON evidence and cancellable queue receipts are persisted locally.
+See [Stage 4.0 details](docs/stage-4.0-isolated-execution.md) and the
+session-bound /api/sandbox-jobs/<sessionId> API. Host browser fallback is
+**development-only** and never safe for arbitrary untrusted games.
+
+Stage 4.0 Isolated Tests is also available inside the Design Canvas tab,
+with Run, Cancel and status tracking; it never bypasses owner permissions.

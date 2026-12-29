@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import SettingsModal, { type AppSettings } from '@/components/SettingsModal';
 import ErrorConsole, { type GameError } from '@/components/ErrorConsole';
 import ChatPanel, { type ChatMessage, type TodoUpdate } from '@/components/ChatPanel';
+import Projects from '@/components/Projects';
+import ForgePanel from '@/components/ForgePanel';
 import GamePreview from '@/components/GamePreview';
 import DesignCanvas from '@/components/DesignCanvas';
 import Scene3DEditor from '@/components/Scene3DEditor';
@@ -35,7 +37,11 @@ function parseTodoForRestore(content: string): Array<{ task: string; status: 'pe
 }
 
 export default function HomeContent() {
-  const [sessionId, setSessionId] = useState<string>('');
+  const [params] = useState(() => new URLSearchParams(window.location.search));
+  const sessionId = params.get('session') ?? '';
+  const [restoreError, setRestoreError] = useState('');
+  const [title, setTitle] = useState('');
+  const [running, setRunning] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [gameUrl, setGameUrl] = useState<string | null>(null);
   const [buildSerial, setBuildSerial] = useState(0);
@@ -45,9 +51,8 @@ export default function HomeContent() {
   const [showSettings, setShowSettings] = useState(false);
   const [leftWidth, setLeftWidth] = useState(40);
   const [mobileView, setMobileView] = useState<'chat' | 'game'>('chat');
-  const [studioView, setStudioView] = useState<'preview' | 'design' | 'scene3d'>('preview');
-  const [restoringSession, setRestoringSession] = useState(false);
-  const [confirmNewGame, setConfirmNewGame] = useState(false);
+  const [studioView, setStudioView] = useState<'preview' | 'design' | 'scene3d' | 'forge'>('preview');
+  const [restoringSession, setRestoringSession] = useState(!!sessionId);
   const [todoUpdate, setTodoUpdate] = useState<TodoUpdate | null>(null);
   const [githubRepoUrl, setGithubRepoUrl] = useState<string | null>(null);
   const [isPushing, setIsPushing] = useState(false);
@@ -55,51 +60,25 @@ export default function HomeContent() {
   const isDragging = useRef(false);
   const activeRequestRef = useRef<AbortController | null>(null);
 
-  const createRemoteSession = useCallback(async () => {
-    const res = await fetch('/api/session', { method: 'POST' });
-    if (!res.ok) throw new Error('Could not create a session');
-    const data = await res.json() as { sessionId: string };
-    return data.sessionId;
-  }, []);
-
-  // Initialize session ID — check URL param first, otherwise new UUID
-  useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams(window.location.search);
-    const urlSessionId = params.get('session');
-    if (urlSessionId) {
-      setSessionId(urlSessionId);
-    } else {
-      createRemoteSession().then((id) => {
-        if (cancelled) return;
-        setSessionId(id);
-        window.history.replaceState(null, '', `/?session=${id}`);
-      }).catch(() => {
-        if (!cancelled) setSessionId(crypto.randomUUID());
-      });
-    }
-    return () => { cancelled = true; };
-  }, [createRemoteSession]);
-
-  // Load session from API when sessionId comes from URL param
   useEffect(() => {
     if (!sessionId) return;
-    const params = new URLSearchParams(window.location.search);
-    const urlSessionId = params.get('session');
-    // Only restore if URL param matches current sessionId (prevents New Game from triggering restore)
-    if (!urlSessionId || urlSessionId !== sessionId) return;
-
-    setRestoringSession(true);
-    fetch(`/api/session/${sessionId}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.error) {
-          const errMsg: ChatMessage = {
-            role: 'agent',
-            content: `Could not restore previous session: ${data.error}. Starting a fresh session.`,
-          };
-          setMessages([errMsg]);
-          return;
+    if (!CONFIG.validation.uuidPattern.test(sessionId)) {
+      setRestoreError('Invalid project link.');
+      return;
+    }
+    const controller = new AbortController();
+    fetch('/api/session/' + sessionId, { signal: controller.signal, cache: 'no-store' })
+      .then(async res => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json();
+      })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        setTitle(data.title);
+        const view = params.get('view') || data.surface;
+        if (view === 'design' || view === 'scene3d' || view === 'forge') {
+          setStudioView(view);
+          setMobileView('game');
         }
         const loaded: ChatMessage[] = [];
         for (const msg of data.messages) {
@@ -107,14 +86,12 @@ export default function HomeContent() {
             loaded.push({ role: 'user', content: msg.content });
           } else if (msg.role === 'assistant') {
             const hasToolCalls = msg.tool_calls && (msg.tool_calls as unknown[]).length > 0;
-            const hasBuildGame = hasToolCalls && (msg.tool_calls as Array<{name: string}>).some(tc => tc.name === 'build_game');
             loaded.push({
               role: 'agent',
               content: msg.content || (hasToolCalls ? 'Done.' : ''),
               reasoningContent: msg.reasoning_content || undefined,
               toolCalls: msg.tool_calls || undefined,
-              // Reconstruct buildResult: set on the LAST message with a successful build_game call
-              buildResult: hasBuildGame && data.hasBuild ? true : undefined,
+              buildResult: msg.buildResult,
             });
           }
         }
@@ -139,17 +116,16 @@ export default function HomeContent() {
           } catch { /* invalid todo format */ }
         }
       })
-      .catch(() => {
-        const errMsg: ChatMessage = {
-          role: 'agent',
-          content: 'Could not load previous session — it may have expired. Start a new conversation below.',
-        };
-        setMessages([errMsg]);
+      .catch(err => {
+        if (!controller.signal.aborted) setRestoreError(err.message === '403'
+          ? 'Access unavailable. Open this project in the browser that created it.'
+          : err.message === '404' ? 'Project unavailable.' : 'Unable to load the project. Please retry.');
       })
       .finally(() => {
-        setRestoringSession(false);
+        if (!controller.signal.aborted) setRestoringSession(false);
       });
-  }, [sessionId]);
+    return () => controller.abort();
+  }, [sessionId, params]);
 
   // Load settings from localStorage on mount
   useEffect(() => {
@@ -158,9 +134,6 @@ export default function HomeContent() {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AppSettings>;
         setSettings((prev) => ({ ...prev, ...parsed }));
-      } else {
-        // First load, no saved settings -> auto-open settings
-        setShowSettings(true);
       }
     } catch {
       setShowSettings(true);
@@ -314,36 +287,10 @@ export default function HomeContent() {
     [sessionId, settings, isGenerating]
   );
 
-  const handleNewGame = useCallback(() => {
-    // If there are messages or a game, require confirmation
-    if (messages.length > 0 || gameUrl) {
-      setConfirmNewGame(true);
-      return;
-    }
-    doNewGame();
-  // doNewGame is declared below; the callback is only invoked after render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length, gameUrl]);
-
-  const doNewGame = useCallback(async () => {
-    activeRequestRef.current?.abort();
-    let newSessionId: string;
-    try {
-      newSessionId = await createRemoteSession();
-    } catch {
-      newSessionId = crypto.randomUUID();
-    }
-    window.history.replaceState(null, '', `/?session=${newSessionId}`);
-    setSessionId(newSessionId);
-    setMessages([]);
-    setGameUrl(null);
-    setBuildSerial(0);
-    setStudioView('preview');
-    setErrors([]);
-    setTodoUpdate(null);
-    setGithubRepoUrl(null);
-    setConfirmNewGame(false);
-  }, [createRemoteSession]);
+  const handleBuild = useCallback(() => {
+    setGameUrl('/api/preview/' + sessionId + '?t=' + Date.now());
+    setBuildSerial(value => value + 1);
+  }, [sessionId]);
 
   const handleSettingsSave = useCallback((s: AppSettings) => {
     setSettings(s);
@@ -405,18 +352,18 @@ export default function HomeContent() {
     return () => window.removeEventListener('resize', check);
   }, []);
 
+  if (!params.has('session')) return <Projects />;
+  if (!sessionId || restoreError) return (
+    <main className="grid h-screen place-content-center gap-5 text-center px-6">
+      <p role="alert">{restoreError || 'Invalid project link.'}</p>
+      <button onClick={() => window.location.reload()}>Retry</button>
+      <button onClick={() => window.location.assign('/')}>Back to Projects</button>
+    </main>
+  );
+  if (restoringSession) return <div className="h-screen grid place-items-center"><Loader2 className="animate-spin" aria-label="Restoring project" /></div>;
+
   return (
     <div className="h-screen w-screen overflow-hidden flex">
-      {/* Restoring session overlay */}
-      {restoringSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 px-8 py-6 rounded-lg bg-panel-bg border border-panel-border shadow-2xl">
-            <Loader2 className="w-6 h-6 text-panel-accent animate-spin" />
-            <p className="text-sm text-panel-muted">Restoring previous session...</p>
-          </div>
-        </div>
-      )}
-
       {/* Mobile toggle tabs */}
       {isMobile && (
         <div className="fixed top-0 left-0 right-0 z-30 flex border-b border-panel-border bg-panel-bg">
@@ -460,8 +407,8 @@ export default function HomeContent() {
           messages={messages}
           onSend={handleSendMessage}
           onOpenSettings={() => setShowSettings(true)}
-          onNewGame={handleNewGame}
-          isGenerating={isGenerating}
+          onNewGame={() => { if (!isGenerating) window.location.assign('/'); }}
+          isGenerating={isGenerating || running}
           sessionId={sessionId}
           todoUpdate={todoUpdate}
         />
@@ -483,7 +430,12 @@ export default function HomeContent() {
             : ''
         }`}
       >
-        <div className="flex shrink-0 border-b border-panel-border bg-panel-bg" role="tablist" aria-label="Studio workspace views">
+        <div className="flex shrink-0 overflow-x-auto whitespace-nowrap border-b border-panel-border bg-panel-bg" role="tablist" aria-label="Studio workspace views">
+          <button type="button" role="tab" aria-selected={studioView === 'forge'}
+            onClick={() => setStudioView('forge')}
+            className={`px-4 py-2 text-xs font-semibold ${studioView === 'forge' ? 'border-b-2 border-emerald-300 text-emerald-300' : 'text-emerald-200'}`}>
+            Forge{running ? ' ●' : ''}
+          </button>
           <button type="button" role="tab" aria-selected={studioView === 'preview'}
             onClick={() => setStudioView('preview')}
             className={`px-4 py-2 text-xs font-medium ${studioView === 'preview' ? 'border-b-2 border-panel-accent text-panel-accent' : 'text-panel-muted'}`}>
@@ -500,6 +452,9 @@ export default function HomeContent() {
             Three.js 3D
           </button>
         </div>
+        <ForgePanel sessionId={sessionId} title={title} settings={settings} active={studioView === 'forge'}
+          onSettings={() => setShowSettings(true)} onRunning={setRunning} onBuild={handleBuild}
+          chatBusy={isGenerating} />
         <div className={`flex-1 min-h-0 ${studioView === 'preview' ? '' : 'hidden'}`}>
           <GamePreview
             sessionId={sessionId}
@@ -524,42 +479,6 @@ export default function HomeContent() {
 
         <ErrorConsole errors={errors} onClear={handleClearErrors} />
       </div>
-
-      {/* Confirm new game dialog */}
-      {confirmNewGame && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setConfirmNewGame(false)}
-          />
-          <div
-            className="relative w-full max-w-sm mx-4 rounded-lg border border-panel-border bg-panel-bg shadow-2xl shadow-black/50 p-6"
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirm new game"
-          >
-            <h3 className="text-base font-semibold text-panel-text mb-2">Start a new game?</h3>
-            <p className="text-sm text-panel-muted mb-5">
-              This will clear the current conversation and game. Your previous session won&apos;t be recoverable.
-            </p>
-            <div className="flex items-center justify-end gap-3">
-              <button
-                onClick={() => setConfirmNewGame(false)}
-                className="px-4 py-2 text-sm text-panel-muted hover:text-panel-text transition-colors rounded"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={doNewGame}
-                className="px-4 py-2 text-sm font-medium text-white bg-panel-accent rounded hover:bg-red-500/90 transition-colors"
-                autoFocus
-              >
-                Start New
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Settings Modal */}
       <SettingsModal

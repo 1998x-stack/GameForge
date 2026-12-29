@@ -52,6 +52,7 @@ vi.mock('fs', () => ({
     writeFileSync: vi.fn(),
     statSync: vi.fn(),
     realpathSync: vi.fn(),
+    lstatSync: () => ({ isSymbolicLink: () => false }),
   },
   existsSync: vi.fn(),
   mkdirSync: vi.fn(),
@@ -66,6 +67,11 @@ vi.mock('fs', () => ({
 vi.mock('@/lib/workspace/manager', () => ({
   createWorkspace: vi.fn(),
   getWorkspace: vi.fn(),
+}));
+
+vi.mock('@/lib/workspace/projects', () => ({
+  existingWorkspaceRoot: (id: string) => getWorkspace(id)?.workspacePath ?? (jsonlExists(id) ? '/mock/workspace' : null),
+  projectDetails: () => ({ title: 'Test', surface: 'preview' }),
 }));
 
 vi.mock('@/lib/agent/factory', () => ({

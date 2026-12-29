@@ -1,0 +1,41 @@
+name: Roguelite reference gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage/gameforge]
+    paths:
+      - 'workspace/reference-games/roguelite/**'
+      - 'lib/game-environment/**'
+      - 'scripts/roguelite-*.mjs'
+      - 'scripts/arena-standalone.mjs'
+      - 'contracts/mission-001.json'
+      - '.github/workflows/roguelite-reference.yml'
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test scripts/roguelite-v0.test.mjs
+      - name: Independent V0 synthetic mutation gate
+        run: node scripts/roguelite-v0-mutation.mjs v0-mutation.json
+      - run: npx playwright install --with-deps chromium
+      - run: node --test scripts/roguelite-browser.test.mjs
+        env:
+          GAMEFORGE_REFERENCE_SCREENSHOT: reference-v0.png
+      - run: node scripts/arena-standalone.mjs "$GITHUB_WORKSPACE/portable-v0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-v0-${{ github.sha }}
+          path: |
+            portable-v0/
+            reference-v0.png
+            v0-mutation.json
+          if-no-files-found: error

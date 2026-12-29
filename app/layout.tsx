@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Game Studio",
-  description: "Create HTML5 games through natural language conversation",
+  title: "GameForge",
+  description: "Develop, test and review playable games",
 };
 
 export default function RootLayout({

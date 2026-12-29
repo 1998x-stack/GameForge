@@ -1,18 +1,8 @@
 import { CONFIG } from '@/lib/config';
-import { getWorkspace, restoreWorkspace } from '@/lib/workspace/manager';
+import { existingWorkspaceRoot } from '@/lib/workspace/projects';
 import { hasSessionCapability } from '@/lib/session/capability';
 import { BoardConflictError, loadBoardWorkspace, saveDesignBoard } from '@/lib/design-board/store';
-import fs from 'fs';
-import path from 'path';
 
-async function workspaceRoot(sessionId: string): Promise<string | null> {
-  const existing = getWorkspace(sessionId);
-  if (existing) return existing.workspacePath;
-  // Do not create projects during GET/PUT. Restore only an existing scaffold.
-  const root = path.join(process.cwd(), 'user_space', sessionId);
-  if (!fs.existsSync(path.join(root, 'agent.md'))) return null;
-  return (await restoreWorkspace(sessionId)).workspacePath;
-}
 function guard(request: Request, sessionId: string, mutation: boolean): Response | null {
   if (!CONFIG.validation.uuidPattern.test(sessionId)) {
     return Response.json({ error: 'Invalid session ID' }, { status: 400 });
@@ -42,7 +32,7 @@ export async function GET(request: Request, { params }: { params: { sessionId: s
   const denied = guard(request, params.sessionId, false);
   if (denied) return denied;
   try {
-    const root = await workspaceRoot(params.sessionId);
+    const root = existingWorkspaceRoot(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
     return Response.json(loadBoardWorkspace(root), { headers: { 'Cache-Control': 'no-store' } });
   } catch {
@@ -65,7 +55,7 @@ export async function PUT(request: Request, { params }: { params: { sessionId: s
     if (JSON.stringify(body).length > 160_000) {
       return Response.json({ error: 'Board payload too large' }, { status: 413 });
     }
-    const root = await workspaceRoot(params.sessionId);
+    const root = existingWorkspaceRoot(params.sessionId);
     if (!root) return Response.json({ error: 'Workspace not found' }, { status: 404 });
     const result = saveDesignBoard(root, board, revision as string);
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
