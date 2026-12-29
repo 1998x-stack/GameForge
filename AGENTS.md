@@ -11,6 +11,10 @@
 
 Read `CONTEXT.md` for domain terminology and `DEVELOPMENT.md` for known pitfalls.
 
+## Game build workflows
+
+For requests to generate a game with a specified model, verify a playable build end to end, or reproduce a failed game run, read [.agents/skills/gameforge-e2e/SKILL.md](.agents/skills/gameforge-e2e/SKILL.md). It describes the model and template paths and where to find private run evidence.
+
 ## Development Commands
 
 ```bash

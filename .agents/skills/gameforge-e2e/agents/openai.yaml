@@ -1,0 +1,4 @@
+interface:
+  display_name: "GameForge 游戏构建与验收"
+  short_description: "用指定模型生成游戏，运行真实构建与浏览器测试，保存可复核证据"
+  default_prompt: "请用 $gameforge-e2e 在本地验证一个游戏的完整构建流程，保存可玩版本、测试证据和运行日志。"
