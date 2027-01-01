@@ -55,3 +55,12 @@ export function providerRequestExtras(provider: string): ProviderRequestExtras {
 export function withProviderExtras<T extends object>(provider: string, params: T): T {
   return { ...params, ...providerRequestExtras(provider) } as T;
 }
+
+/** Fetch implementation for SDK clients: never follow redirects away from the
+ * allow-listed endpoint host, since redirects could forward credentials. */
+export function providerFetch(): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (init && 'redirect' in init) return fetch(input, init);
+    return fetch(input, { ...init, redirect: 'error' });
+  }) as typeof fetch;
+}

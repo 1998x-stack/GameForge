@@ -30,8 +30,9 @@ export function validateBaseUrl(value: string, allowedHosts: readonly string[]):
   } catch {
     throw new Error('Invalid provider base URL');
   }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname.includes('..')) {
-    throw new Error('Provider base URL must be an HTTPS endpoint');
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname.includes('..') ||
+      parsed.search || parsed.hash || parsed.href.includes('?')) {
+    throw new Error('Provider base URL must be a plain HTTPS endpoint without credentials or query parameters');
   }
   if (!allowedHosts.includes(parsed.host)) {
     throw new Error(`Provider base URL is not allowed: ${parsed.host}`);

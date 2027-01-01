@@ -991,6 +991,7 @@ describe('delegate_subagent handler', () => {
     expect(OpenAI).toHaveBeenCalledWith({
       apiKey: TEST_AGENT_CONFIG.apiKey,
       baseURL: 'https://api.deepseek.com',
+      fetch: expect.any(Function),
     });
   });
 
@@ -1012,6 +1013,7 @@ describe('delegate_subagent handler', () => {
     expect(OpenAI).toHaveBeenCalledWith({
       apiKey: customConfig.apiKey,
       baseURL: customConfig.baseUrl,
+      fetch: expect.any(Function),
     });
   });
 

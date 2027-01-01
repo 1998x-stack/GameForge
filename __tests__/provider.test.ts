@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '@/lib/config';
 import {
-  modelAllowedForProvider, providerDefaults, providerForBaseUrl, providerForModel,
+  modelAllowedForProvider, providerDefaults, providerFetch, providerForBaseUrl, providerForModel,
   providerLabel, providerRequestExtras, withProviderExtras,
 } from '@/lib/provider';
 
@@ -149,5 +149,50 @@ describe('DeepSeekAgent iAgent compatibility', () => {
     expect(events.some(event => event.type === 'reasoning' && event.content === 'visible chain')).toBe(true);
     expect(agent.getHistory().at(-1)?.reasoning_content).toBe('visible chain');
     expect(response.message).toBe('done');
+  });
+});
+
+describe('provider fetch and budget guards', () => {
+  it('forces SDK fetches to reject redirects while honoring explicit init', async () => {
+    const calls: Array<{ init?: RequestInit }> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      calls.push({ init });
+      return new Response('{}');
+    }) as typeof fetch;
+    try {
+      const custom = providerFetch();
+      await custom('https://api.deepseek.com/v1', { method: 'POST' });
+      await custom('https://api.deepseek.com/v1', { method: 'POST', redirect: 'follow' });
+      expect(calls[0].init?.redirect).toBe('error');
+      expect(calls[1].init?.redirect).toBe('follow');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('estimates missing usage conservatively for CJK output', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    create.mockReset();
+    const cjk = '中'.repeat(1200);
+    create.mockResolvedValueOnce({ choices: [{ message: { content: cjk } }] });
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'iagent', model: 'iagent/standard', apiKey: 'sk-test', baseUrl: CONFIG.providers.iagent.defaultBaseUrl,
+    });
+    const output = await driver.generate({
+      goal: '生成一个游戏', design: 'd', current: '', failure: '', attempt: 1, remainingTokens: 20000,
+    });
+    expect(output.tokens).toBeGreaterThanOrEqual(1200);
+  });
+
+  it('marks preflight budget rejection as not dispatched', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'iagent', model: 'iagent/standard', apiKey: 'sk-test',
+    });
+    await expect(driver.generate({
+      goal: 'Rename the menu and keep controls intact', design: 'd'.repeat(8000), current: 'c'.repeat(8000),
+      failure: '', attempt: 2, remainingTokens: 1500,
+    })).rejects.toMatchObject({ dispatched: false });
   });
 });

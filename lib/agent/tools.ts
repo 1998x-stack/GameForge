@@ -8,7 +8,7 @@ import OpenAI from 'openai';
 import { AgentConfig, ToolDefinition, ToolHandler } from './types';
 import { buildGame } from '@/lib/build/packager';
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, withProviderExtras } from '@/lib/provider';
+import { providerDefaults, providerFetch, withProviderExtras } from '@/lib/provider';
 import { gitLog, gitDiff, gitDiffStaged, gitStatus } from '@/lib/git';
 import { githubPush } from '@/lib/github';
 import { analyzeGame } from '@/lib/runtime/analyzer';
@@ -631,6 +631,7 @@ async function delegateSubagentHandler(
     const client = new OpenAI({
       apiKey: config.apiKey,
       baseURL: config.baseUrl || subagentDefaults.defaultBaseUrl,
+      fetch: providerFetch(),
     });
 
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -647,19 +648,34 @@ async function delegateSubagentHandler(
       }
 
       const subagentTimeout = config.toolTimeout || CONFIG.agent.toolTimeoutMs;
-      const response = await Promise.race([
-        client.chat.completions.create(withProviderExtras(config.provider, {
-          model: subagentModel,
-          messages,
-          tools: getOpenAIToolsFiltered('subagent'),
-        })),
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(`Subagent API call timed out after ${subagentTimeout}ms`)),
-            subagentTimeout,
-          ),
-        ),
-      ]);
+      const callController = new AbortController();
+      const onAbort = () => callController.abort();
+      config.signal?.addEventListener('abort', onAbort, { once: true });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let response;
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            callController.abort();
+            reject(new Error(`Subagent API call timed out after ${subagentTimeout}ms`));
+          }, subagentTimeout);
+        });
+        // The SDK honors the signal; the race also fences transports that ignore it.
+        response = await Promise.race([
+          client.chat.completions.create(withProviderExtras(config.provider, {
+            model: subagentModel,
+            messages,
+            tools: getOpenAIToolsFiltered('subagent'),
+          }), { signal: callController.signal }),
+          timeout,
+        ]);
+      } catch (error) {
+        if (config.signal?.aborted) return '(subagent cancelled)';
+        throw error;
+      } finally {
+        if (timer) clearTimeout(timer);
+        config.signal?.removeEventListener('abort', onAbort);
+      }
 
       const choice = response.choices[0];
       const msg = choice.message;
@@ -983,6 +999,7 @@ async function gameRuntimeHandler(
       const client = new OpenAI({
         apiKey: config.apiKey,
         baseURL: config.baseUrl || providerDefaults(config.provider).defaultBaseUrl,
+        fetch: providerFetch(),
       });
 
       for (let step = 0; step < maxSteps; step++) {
@@ -1027,8 +1044,8 @@ async function gameRuntimeHandler(
                 content: `Game state:\n${stateText}\n\nNext action (key name only):`,
               },
             ],
-            max_tokens: 32,
-            temperature: 0.3,
+            max_tokens: CONFIG.gameRuntime.aiDecision.maxTokens,
+            temperature: CONFIG.gameRuntime.aiDecision.temperature,
           }));
 
           action = (response.choices[0]?.message?.content || 'none').trim();

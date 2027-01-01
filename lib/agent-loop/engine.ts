@@ -174,9 +174,22 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
           });
         }
         if (!Number.isSafeInteger(output.tokens) || output.tokens < 1 ||
-            output.tokens > s.tokenBudget - s.tokensUsed ||
             Buffer.byteLength(output.source) > CONFIG.forge.maxSourceBytes) {
           return failHuman(root, s, 'Invalid model usage or token budget exceeded');
+        }
+        if (output.tokens > s.tokenBudget - s.tokensUsed) {
+          // The provider already produced (and billed) a complete source; keep it
+          // as a reviewable candidate instead of discarding paid work, but stop
+          // the loop rather than starting another budgeted call.
+          s.tokensUsed += output.tokens;
+          s.generationReserved = false;
+          if (!saved && execution.getStore()) {
+            fenced(root, () => store().rememberCandidate(key, s, output.source, output.tokens));
+          }
+          if (!wroteCandidate && !assertNoExternalEdits(root, s)) return s;
+          if (!wroteCandidate) writeLoopSource(root, output.source);
+          s.activeSha = sha256(output.source);
+          return failHuman(root, s, 'Model usage exceeded the reserved token budget; candidate saved for manual review');
         }
         const { source, tokens } = output;
         if (!saved && execution.getStore()) {
@@ -295,6 +308,11 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
     saveLoopState(root, s);
     return s;
   } catch (err) {
+    if ((err as { dispatched?: unknown } | null)?.dispatched === false) {
+      // Preflight rejection: no request left the process, so the reservation
+      // is not an uncertain charge.
+      s.generationReserved = false;
+    }
     return failHuman(root, s, 'Stage failed: ' + (err instanceof Error ? err.message : String(err)));
   }
 }

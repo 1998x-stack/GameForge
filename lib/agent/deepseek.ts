@@ -13,7 +13,7 @@ import {
 import { getOpenAITools, toolRegistry } from './tools';
 import { executeTool } from './tool-kernel';
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, withProviderExtras } from '@/lib/provider';
+import { providerDefaults, providerFetch, withProviderExtras } from '@/lib/provider';
 
 function toOpenAIMessages(
   messages: AgentMessage[],
@@ -99,6 +99,7 @@ export class DeepSeekAgent implements AgentSession {
     this.client = new OpenAI({
       apiKey: config.apiKey,
       baseURL: config.baseUrl || providerDefaults(config.provider).defaultBaseUrl,
+      fetch: providerFetch(),
     });
   }
 

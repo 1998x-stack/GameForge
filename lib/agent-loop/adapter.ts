@@ -1,5 +1,5 @@
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, providerLabel, withProviderExtras } from '@/lib/provider';
+import { providerDefaults, providerFetch, providerLabel, withProviderExtras } from '@/lib/provider';
 import { redactSecrets } from '@/lib/security/validation';
 import OpenAI from 'openai';
 import { buildGame } from '@/lib/build/packager';
@@ -33,7 +33,7 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
       const client = new OpenAI({
         apiKey: config.apiKey,
         baseURL: config.baseUrl || defaults.defaultBaseUrl,
-        timeout: CONFIG.forge.modelTimeoutMs, maxRetries: 0,
+        timeout: CONFIG.forge.modelTimeoutMs, maxRetries: 0, fetch: providerFetch(),
       });
       const system = [
         'You implement a standalone HTML5 Canvas game in one scripts/game.js file.',
@@ -67,7 +67,10 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
         if (maxTokens >= 1200) break;
       }
       if (maxTokens < 600) {
-        throw new Error('Model/token budget too small for another generation');
+        // No request was dispatched: do not let the loop claim a possible charge.
+        const error = new Error('Model/token budget too small for another generation');
+        (error as Error & { dispatched?: boolean }).dispatched = false;
+        throw error;
       }
       const result = await client.chat.completions.create(withProviderExtras(config.provider, {
         model: config.model,
@@ -88,8 +91,14 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
       }
       const usage = result.usage?.total_tokens;
       // Providers may omit usage: conservatively estimate to avoid free retry loops.
-      const tokens = usage && Number.isSafeInteger(usage) && usage > 0
-        ? usage : Math.ceil((prompt.length + system.length + source.length) / 3);
+      // Reuse the ASCII/CJK split so CJK output is not underpriced.
+      let tokens: number;
+      if (usage && Number.isSafeInteger(usage) && usage > 0) tokens = usage;
+      else {
+        const combined = prompt + system + source;
+        const asciiChars = combined.replace(/[^\x00-\x7F]/g, '').length;
+        tokens = Math.ceil(asciiChars / 3) + (combined.length - asciiChars);
+      }
       return { source, tokens };
     },
     async build() {

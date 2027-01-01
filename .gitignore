@@ -33,3 +33,6 @@ user_space/
 # IDE
 .vscode/
 .idea/
+
+# R1.4 autonomous execution state (transient; sanitized evidence is published under docs/)
+.state/

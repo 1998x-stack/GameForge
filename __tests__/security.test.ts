@@ -47,3 +47,12 @@ describe('security validation', () => {
     }
   });
 });
+
+describe('provider endpoint hardening', () => {
+  it('rejects query strings, fragments and embedded credentials in base URLs', () => {
+    expect(() => validateBaseUrl('https://api.deepseek.com/?debug=1', ['api.deepseek.com'])).toThrow();
+    expect(() => validateBaseUrl('https://api.deepseek.com/#frag', ['api.deepseek.com'])).toThrow();
+    expect(() => validateBaseUrl('https://user:pass@api.deepseek.com', ['api.deepseek.com'])).toThrow();
+    expect(validateBaseUrl('https://iagent.iauto.com/v1', ['iagent.iauto.com'])).toBe('https://iagent.iauto.com/v1');
+  });
+});
