@@ -1,6 +1,6 @@
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, providerFetch, providerLabel, withProviderExtras } from '@/lib/provider';
-import { redactSecrets } from '@/lib/security/validation';
+import { providerEndpoint, providerFetch, providerLabel, withProviderExtras } from '@/lib/provider';
+import { redactError } from '@/lib/security/secrets';
 import OpenAI from 'openai';
 import { buildGame } from '@/lib/build/packager';
 import { runIsolatedQuality } from '@/lib/sandbox/runner';
@@ -17,8 +17,7 @@ function requestFailure(error: unknown, config: AgentConfig, aborted: boolean): 
   if (aborted) return new Error('Generation stopped');
   const status = typeof (error as { status?: unknown })?.status === 'number'
     ? (error as { status: number }).status : undefined;
-  const detail = error instanceof Error ? error.message : String(error);
-  const safe = redactSecrets(detail, [config.apiKey, config.githubToken]).slice(0, 300);
+  const safe = redactError(error, config).slice(0, 300);
   return new Error(
     `${providerLabel(config.provider)} request failed` + (status ? ` (HTTP ${status})` : '') +
     `. Check credentials, connection and provider limits. ${safe}`,
@@ -27,12 +26,11 @@ function requestFailure(error: unknown, config: AgentConfig, aborted: boolean): 
 
 /** Role-scoped: the model has no tools and cannot write files or approve builds. */
 export function createProductionLoopDriver(root: string, config: AgentConfig): LoopDriver {
-  const defaults = providerDefaults(config.provider);
   return {
     async generate(input) {
       const client = new OpenAI({
         apiKey: config.apiKey,
-        baseURL: config.baseUrl || defaults.defaultBaseUrl,
+        baseURL: providerEndpoint(config.provider, config.baseUrl),
         timeout: CONFIG.forge.modelTimeoutMs, maxRetries: 0, fetch: providerFetch(),
       });
       const system = [

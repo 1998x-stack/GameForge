@@ -7,7 +7,8 @@ import { CONFIG } from '@/lib/config';
 import { gitCommit } from '@/lib/git';
 import fs from 'fs/promises';
 import path from 'path';
-import { redactSecrets, validateBaseUrl } from '@/lib/security/validation';
+import { validateBaseUrl } from '@/lib/security/validation';
+import { redactError } from '@/lib/security/secrets';
 import { modelAllowedForProvider, providerDefaults, providerForBaseUrl } from '@/lib/provider';
 import { projectRequestGuard } from '@/lib/security/request';
 import { appendSessionDelta, restoreSessionWorkspace, withSessionLock } from '@/lib/session/session-module';
@@ -161,7 +162,7 @@ async function handleStreamingResponse(
       } catch (error) {
         send({
           type: 'error',
-          message: redactSecrets(error instanceof Error ? error.message : 'Internal server error', [requestConfig?.apiKey, requestConfig?.githubToken]),
+          message: redactError(error, requestConfig, 'Internal server error'),
         });
       } finally {
         if (!disconnected.signal.aborted && controller.desiredSize !== null) controller.close();
@@ -445,9 +446,7 @@ export async function POST(request: Request) {
       });
     });
   } catch (error) {
-    let message = error instanceof Error ? error.message : 'Internal server error';
-    // Redact API key from error messages
-    message = redactSecrets(message, [config?.apiKey, config?.githubToken]);
+    const message = redactError(error, config, 'Internal server error');
     return Response.json(
       { error: message },
       { status: 500 },

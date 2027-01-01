@@ -1,4 +1,5 @@
 import { CONFIG } from '@/lib/config';
+import { validateBaseUrl } from '@/lib/security/validation';
 
 export type ProviderName = 'deepseek' | 'iagent';
 
@@ -63,4 +64,22 @@ export function providerFetch(): typeof fetch {
     if (init && 'redirect' in init) return fetch(input, init);
     return fetch(input, { ...init, redirect: 'error' });
   }) as typeof fetch;
+}
+
+/** Resolve and bind a provider endpoint. Every SDK client builds its base URL
+ * through this helper so a credential can only reach its own provider host:
+ * the endpoint must be allow-listed and match the declared provider. */
+export function providerEndpoint(provider: string, baseUrl?: string): string {
+  const name = provider.toLowerCase();
+  if (!CONFIG.providers.allowed.has(name)) {
+    throw new Error(`Unsupported provider: "${provider}". Supported providers: deepseek, iagent`);
+  }
+  const resolved = validateBaseUrl(
+    baseUrl || providerDefaults(name).defaultBaseUrl,
+    CONFIG.providers.allowedBaseHosts,
+  );
+  if (providerForBaseUrl(resolved) !== name) {
+    throw new Error(`Provider ${provider} cannot use ${resolved}`);
+  }
+  return resolved;
 }

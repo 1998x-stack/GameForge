@@ -8,7 +8,7 @@ import OpenAI from 'openai';
 import { AgentConfig, ToolDefinition, ToolHandler } from './types';
 import { buildGame } from '@/lib/build/packager';
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, providerFetch, withProviderExtras } from '@/lib/provider';
+import { providerDefaults, providerEndpoint, providerFetch, withProviderExtras } from '@/lib/provider';
 import { gitLog, gitDiff, gitDiffStaged, gitStatus } from '@/lib/git';
 import { githubPush } from '@/lib/github';
 import { analyzeGame } from '@/lib/runtime/analyzer';
@@ -19,7 +19,8 @@ import { getBrowserPool } from '@/lib/runtime/browser-pool';
 import { parseGameTestContract } from '@/lib/runtime/game-contract';
 import { runIsolatedQuality, sandboxMode } from '@/lib/sandbox/runner';
 import { runDetectionRules, type RuntimeIssue } from '@/lib/runtime/engine';
-import { validateBaseUrl, validateWorkspacePath, redactSecrets } from '@/lib/security/validation';
+import { validateBaseUrl, validateWorkspacePath } from '@/lib/security/validation';
+import { redactError } from '@/lib/security/secrets';
 import { executeTool } from './tool-kernel';
 
 function validatePath(userPath: string, workspaceRoot: string): string {
@@ -581,7 +582,25 @@ async function setErrorHandler(args: Record<string, unknown>) {
 // --- Subagent Infrastructure ---
 const MAX_SUBAGENTS = CONFIG.subagent.maxConcurrent;
 const SUBAGENT_MAX_ITERATIONS = CONFIG.subagent.maxIterations;
-const subagentCounters = new Map<string, number>();
+// Slots are held for the lifetime of an in-flight SDK request, not for the whole
+// handler, so the limit tracks real concurrent provider calls per workspace.
+const inflightSubagents = new Map<string, Set<symbol>>();
+
+function acquireSubagentSlot(root: string): symbol | undefined {
+  const slots = inflightSubagents.get(root) ?? new Set<symbol>();
+  if (slots.size >= MAX_SUBAGENTS) return undefined;
+  const token = Symbol('subagent');
+  slots.add(token);
+  inflightSubagents.set(root, slots);
+  return token;
+}
+
+function releaseSubagentSlot(root: string, token: symbol): void {
+  const slots = inflightSubagents.get(root);
+  if (!slots) return;
+  slots.delete(token);
+  if (slots.size === 0) inflightSubagents.delete(root);
+}
 
 const SUBAGENT_SYSTEM_PROMPT =
   'You are a focused research subagent. Gather information using read_file, grep_file, list_directory, and write_file. ' +
@@ -618,19 +637,16 @@ async function delegateSubagentHandler(
     return 'Error: instruction parameter is required.';
   }
 
-  // Enforce max subagent limit
-  let activeCount = subagentCounters.get(root) ?? 0;
-  if (activeCount >= MAX_SUBAGENTS) {
+  if ((inflightSubagents.get(root)?.size ?? 0) >= MAX_SUBAGENTS) {
     return `Error: Maximum ${MAX_SUBAGENTS} subagents already active for this session. ` +
       'Wait for existing subagents to complete before delegating more.';
   }
-  subagentCounters.set(root, activeCount + 1);
 
   try {
     const subagentDefaults = providerDefaults(config.provider);
     const client = new OpenAI({
       apiKey: config.apiKey,
-      baseURL: config.baseUrl || subagentDefaults.defaultBaseUrl,
+      baseURL: providerEndpoint(config.provider, config.baseUrl),
       fetch: providerFetch(),
     });
 
@@ -648,6 +664,11 @@ async function delegateSubagentHandler(
       }
 
       const subagentTimeout = config.toolTimeout || CONFIG.agent.toolTimeoutMs;
+      const slot = acquireSubagentSlot(root);
+      if (!slot) {
+        return `Error: Maximum ${MAX_SUBAGENTS} subagents already active for this session. ` +
+          'Wait for existing subagents to complete before delegating more.';
+      }
       const callController = new AbortController();
       const onAbort = () => callController.abort();
       config.signal?.addEventListener('abort', onAbort, { once: true });
@@ -666,13 +687,14 @@ async function delegateSubagentHandler(
             model: subagentModel,
             messages,
             tools: getOpenAIToolsFiltered('subagent'),
-          }), { signal: callController.signal }),
+          }), { signal: callController.signal }).finally(() => releaseSubagentSlot(root, slot)),
           timeout,
         ]);
       } catch (error) {
         if (config.signal?.aborted) return '(subagent cancelled)';
         throw error;
       } finally {
+        releaseSubagentSlot(root, slot);
         if (timer) clearTimeout(timer);
         config.signal?.removeEventListener('abort', onAbort);
       }
@@ -736,14 +758,9 @@ async function delegateSubagentHandler(
 
     return '(subagent reached maximum iterations without producing a response)';
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    // Redact API key from error messages
-    const redacted = config.apiKey ? msg.replace(config.apiKey, '[REDACTED]') : msg;
-    return `Subagent error: ${redacted}`;
+    return `Subagent error: ${redactError(err, config)}`;
   } finally {
-    // Decrement counter on completion or failure
-    activeCount = subagentCounters.get(root) ?? 1;
-    subagentCounters.set(root, Math.max(0, activeCount - 1));
+    // Nothing to release here: slots follow each in-flight SDK request.
   }
 }
 
@@ -998,7 +1015,7 @@ async function gameRuntimeHandler(
       // Layer 3: AI-driven test loop (fallback for unknown game types)
       const client = new OpenAI({
         apiKey: config.apiKey,
-        baseURL: config.baseUrl || providerDefaults(config.provider).defaultBaseUrl,
+        baseURL: providerEndpoint(config.provider, config.baseUrl),
         fetch: providerFetch(),
       });
 

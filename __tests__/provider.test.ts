@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '@/lib/config';
 import {
@@ -149,6 +152,60 @@ describe('DeepSeekAgent iAgent compatibility', () => {
     expect(events.some(event => event.type === 'reasoning' && event.content === 'visible chain')).toBe(true);
     expect(agent.getHistory().at(-1)?.reasoning_content).toBe('visible chain');
     expect(response.message).toBe('done');
+  });
+});
+
+describe('iAgent multi-turn reasoning echo', () => {
+  it('echoes the gateway reasoning trace back across a tool-call turn', async () => {
+    const { DeepSeekAgent } = await import('@/lib/agent/deepseek');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'iagent-reasoning-'));
+    fs.mkdirSync(path.join(root, 'scripts'));
+    fs.writeFileSync(path.join(root, 'scripts/game.js'), 'const start = 1;\n');
+    try {
+      create.mockReset();
+      create
+        .mockResolvedValueOnce({
+          choices: [{
+            finish_reason: 'tool_calls',
+            message: {
+              role: 'assistant', content: null, reasoning: 'first trace',
+              tool_calls: [{ id: 'call_1', type: 'function',
+                function: { name: 'read_file', arguments: JSON.stringify({ path: 'scripts/game.js' }) } }],
+            },
+          }],
+          usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
+        })
+        .mockResolvedValueOnce({
+          choices: [{
+            finish_reason: 'stop',
+            message: { role: 'assistant', content: 'read complete', reasoning: 'second trace' },
+          }],
+          usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 },
+        });
+
+      const agent = new DeepSeekAgent({
+        provider: 'iagent', model: 'iagent/standard', apiKey: '***',
+        baseUrl: CONFIG.providers.iagent.defaultBaseUrl, fallbackModel: 'iagent/standard',
+      }, 'system prompt', root);
+      const response = await agent.sendMessage('inspect the source');
+
+      expect(response.message).toBe('read complete');
+      expect(create).toHaveBeenCalledTimes(2);
+      const first = create.mock.calls[0][0] as Record<string, unknown>;
+      const second = create.mock.calls[1][0] as Record<string, unknown>;
+      expect(first.chat_template_kwargs).toEqual({ thinking: false });
+      expect(second.chat_template_kwargs).toEqual({ thinking: false });
+      const messages = second.messages as Array<Record<string, unknown>>;
+      const assistantWithTool = messages.find(m => m.role === 'assistant' && m.tool_calls);
+      expect(assistantWithTool?.reasoning_content).toBe('first trace');
+      // The gateway's `reasoning` key is never forwarded; only reasoning_content is echoed.
+      expect(assistantWithTool).not.toHaveProperty('reasoning');
+      expect(messages.some(m => m.role === 'tool' && m.tool_call_id === 'call_1')).toBe(true);
+      // History keeps the trace for the next turn.
+      expect(agent.getHistory().at(-1)?.reasoning_content).toBe('second trace');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

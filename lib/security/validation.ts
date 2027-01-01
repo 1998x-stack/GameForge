@@ -16,12 +16,7 @@ export function validateRepoName(value: string): string {
   return value;
 }
 
-export function redactSecrets(message: string, secrets: readonly (string | undefined)[]): string {
-  return secrets.filter((secret): secret is string => Boolean(secret)).reduce(
-    (result, secret) => result.split(secret).join('[REDACTED]'),
-    message,
-  );
-}
+export { containsSecret, redactError, redactSecrets, secretValues } from './secrets';
 
 export function validateBaseUrl(value: string, allowedHosts: readonly string[]): string {
   let parsed: URL;

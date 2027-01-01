@@ -995,26 +995,36 @@ describe('delegate_subagent handler', () => {
     });
   });
 
-  it('passes custom baseUrl to subagent client', async () => {
-    mockChatCreate.mockResolvedValueOnce({
-      choices: [{ message: { content: 'ok' } }],
-    });
-
+  it('rejects a custom baseUrl that is not an allow-listed provider host', async () => {
     const customConfig: AgentConfig = {
       ...TEST_AGENT_CONFIG,
       baseUrl: 'https://custom.endpoint.com/v1',
     };
 
-    await handler(
+    const result = await handler(
       { instruction: 'test' },
       '/tmp/test-workspace',
       customConfig,
     );
-    expect(OpenAI).toHaveBeenCalledWith({
-      apiKey: customConfig.apiKey,
-      baseURL: customConfig.baseUrl,
-      fetch: expect.any(Function),
-    });
+    expect(result).toContain('Subagent error');
+    expect(result).toContain('not allowed');
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('binds the subagent client endpoint to the configured provider host', async () => {
+    const wrongHost: AgentConfig = {
+      ...TEST_AGENT_CONFIG,
+      baseUrl: 'https://iagent.iauto.com/v1',
+    };
+
+    const result = await handler(
+      { instruction: 'test' },
+      '/tmp/test-workspace',
+      wrongHost,
+    );
+    expect(result).toContain('Subagent error');
+    expect(result).toContain('cannot use');
+    expect(mockChatCreate).not.toHaveBeenCalled();
   });
 
   // -- Delegation with tool calls -------------------------------------------
@@ -1364,6 +1374,60 @@ describe('delegate_subagent handler', () => {
     );
     expect(result).toContain('Subagent error');
     expect(result).toContain('timed out');
+  });
+
+  it('passes a cancellable AbortSignal to each subagent SDK request', async () => {
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: 'ok' } }],
+    });
+    await handler({ instruction: 'research X' }, '/tmp/test-workspace', TEST_AGENT_CONFIG);
+    const options = mockChatCreate.mock.calls[0][1] as { signal?: AbortSignal };
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(options.signal?.aborted).toBe(false);
+  });
+
+  it('aborts the in-flight SDK request when the parent signal fires', async () => {
+    const controller = new AbortController();
+    let seenSignal: AbortSignal | undefined;
+    mockChatCreate.mockImplementationOnce((_body: unknown, options: { signal?: AbortSignal }) => {
+      seenSignal = options.signal;
+      return new Promise((_, reject) => {
+        options.signal?.addEventListener('abort', () => reject(new Error('aborted by sdk')));
+      });
+    });
+    const config: AgentConfig = {
+      ...TEST_AGENT_CONFIG,
+      fallbackModel: 'deepseek-v4-flash',
+      signal: controller.signal,
+    };
+    const pending = handler({ instruction: 'research X' }, '/tmp/test-workspace', config);
+    await vi.waitFor(() => expect(seenSignal).toBeDefined());
+    controller.abort();
+    await expect(pending).resolves.toBe('(subagent cancelled)');
+    expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it('releases in-flight slots after timed-out requests so later delegations run', async () => {
+    mockChatCreate.mockReturnValue(new Promise(() => {}));
+    const timingOut: AgentConfig = {
+      ...TEST_AGENT_CONFIG, fallbackModel: 'deepseek-v4-flash', toolTimeout: 60,
+    };
+    const timesOut = await Promise.all([
+      handler({ instruction: 'hang 1' }, '/tmp/slot-workspace', timingOut),
+      handler({ instruction: 'hang 2' }, '/tmp/slot-workspace', timingOut),
+      handler({ instruction: 'hang 3' }, '/tmp/slot-workspace', timingOut),
+    ]);
+    for (const result of timesOut) expect(result).toContain('timed out');
+
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: 'slot recovered' } }],
+    });
+    const recovered = await handler(
+      { instruction: 'after timeouts' },
+      '/tmp/slot-workspace',
+      TEST_AGENT_CONFIG,
+    );
+    expect(recovered).toBe('slot recovered');
   });
 });
 

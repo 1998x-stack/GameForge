@@ -3,7 +3,7 @@ import type { AgentConfig } from '@/lib/agent/types';
 import { advanceLoop, beginLoop, finishLoop, type LoopDriver } from './engine';
 import { currentStore, execution, projectKey, store, type Lease } from './job-store';
 import { existingWorkspaceRoot } from '@/lib/workspace/projects';
-import { redactSecrets } from '@/lib/security/validation';
+import { redactError, redactSecrets, secretValues } from '@/lib/security/secrets';
 import { createProductionLoopDriver } from './adapter';
 import { CONFIG } from '@/lib/config';
 import { appendLoopEvent, isTerminal, saveLoopState, loadLoopState, type LoopState } from './state';
@@ -70,7 +70,7 @@ export async function executeAgentLoop(
         if (isRunning(root)) throw new Error('Runner busy');
         db.ensure(key);
         const { goal, maxAttempts, durationMinutes, tokenBudget } = command;
-        if (typeof goal !== 'string' || redactSecrets(goal, [config?.apiKey, config?.githubToken]) !== goal) {
+        if (typeof goal !== 'string' || redactSecrets(goal, secretValues(config)) !== goal) {
           throw new Error('Invalid development goal');
         }
         return response(beginLoop(root, { goal, maxAttempts, durationMinutes, tokenBudget }));
@@ -91,7 +91,7 @@ export async function executeAgentLoop(
       response(await advanceLoop(root, createProductionLoopDriver(root, { ...config, signal }), signal)));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to execute workflow';
-    return JSON.stringify({ error: redactSecrets(message, [config?.apiKey, config?.githubToken]).slice(0, 300) });
+    return JSON.stringify({ error: redactError(error, config, 'Unable to execute workflow').slice(0, 300) });
   }
 }
 
@@ -188,7 +188,7 @@ export function launchRun(root: string, options: {
     const resume = options.mode === 'resume';
     const verify = resume ? existing?.verifyOnly === true : options.mode === 'verify';
     if (!verify && !options.config?.apiKey) throw new Error('Missing credentials');
-    if (options.goal && redactSecrets(options.goal, [options.config?.apiKey, options.config?.githubToken]) !== options.goal) {
+    if (options.goal && redactSecrets(options.goal, secretValues(options.config)) !== options.goal) {
       throw new Error('Invalid goal');
     }
     if (db.pending().length >= CONFIG.forge.maxConcurrent + CONFIG.sandbox.maxQueued) throw new Error('Queue full');
