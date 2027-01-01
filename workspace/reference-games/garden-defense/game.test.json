@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "name": "Garden Defense: placement and lane readiness",
+  "seed": 20260101,
+  "viewport": {
+    "width": 900,
+    "height": 1000
+  },
+  "scenarios": [
+    {
+      "id": "boot",
+      "name": "Canvas and HUD initialise",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 900,
+          "minHeight": 800
+        },
+        {
+          "type": "state-equals",
+          "key": "level",
+          "value": 1
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "place",
+      "name": "Place a sunflower on the lawn",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 113,
+          "y": 805
+        },
+        {
+          "type": "click",
+          "x": 450,
+          "y": 480
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-changed",
+          "key": "plants"
+        },
+        {
+          "type": "state-equals",
+          "key": "plantsPlaced",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "selected",
+          "value": 0
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    }
+  ]
+}
