@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONFIG } from '@/lib/config';
+import {
+  providerDefaults, providerForBaseUrl, providerLabel, providerRequestExtras, withProviderExtras,
+} from '@/lib/provider';
+
+const create = vi.fn();
+vi.mock('openai', () => ({
+  // Must be constructible: the adapters call `new OpenAI(...)`.
+  default: vi.fn(function () {
+    return { chat: { completions: { create } } };
+  }),
+}));
+
+describe('provider defaults and request extras', () => {
+  it('infers the provider from the allow-listed endpoint host', () => {
+    expect(providerForBaseUrl(CONFIG.providers.iagent.defaultBaseUrl)).toBe('iagent');
+    expect(providerForBaseUrl('https://iagent.iauto.com/v1/')).toBe('iagent');
+    expect(providerForBaseUrl(CONFIG.providers.deepseek.defaultBaseUrl)).toBe('deepseek');
+    expect(providerForBaseUrl('https://api.deepseek.com/v1')).toBe('deepseek');
+    expect(providerForBaseUrl('not a url')).toBe('deepseek');
+  });
+
+  it('keys defaults and labels off the provider name', () => {
+    expect(providerDefaults('iagent')).toEqual(CONFIG.providers.iagent);
+    expect(providerDefaults('DeepSeek')).toEqual(CONFIG.providers.deepseek);
+    expect(providerLabel('iagent')).toBe('iAgent');
+    expect(providerLabel('deepseek')).toBe('DeepSeek');
+    // Unknown names fall back to the DeepSeek defaults instead of throwing.
+    expect(providerDefaults('unknown')).toEqual(CONFIG.providers.deepseek);
+  });
+
+  it('disables model thinking for iAgent only', () => {
+    expect(providerRequestExtras('iagent')).toEqual({ chat_template_kwargs: { thinking: false } });
+    expect(providerRequestExtras('deepseek')).toEqual({});
+    expect(providerRequestExtras('deepseek')).not.toHaveProperty('chat_template_kwargs');
+    expect(withProviderExtras('iagent', { model: 'iagent/standard' })).toEqual({
+      model: 'iagent/standard', chat_template_kwargs: { thinking: false },
+    });
+    expect(withProviderExtras('deepseek', { model: 'deepseek-v4-pro' })).toEqual({
+      model: 'deepseek-v4-pro',
+    });
+  });
+});
+
+describe('forge loop driver requests', () => {
+  beforeEach(() => { create.mockReset(); });
+
+  it('asks iAgent with thinking off and fits the completion into the remaining budget', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    create.mockResolvedValueOnce({
+      choices: [{ message: { content: 'window.__GAME_TEST__ = {getState: () => ({})};' } }],
+      usage: { total_tokens: 900 },
+    });
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'iagent', model: 'iagent/standard', apiKey: 'test-key', baseUrl: CONFIG.providers.iagent.defaultBaseUrl,
+    });
+    const output = await driver.generate({
+      goal: 'Rename the menu and keep controls intact', design: 'd'.repeat(8000), current: 'c'.repeat(8000),
+      failure: '', attempt: 1, remainingTokens: 9000,
+    });
+    const body = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(body.chat_template_kwargs).toEqual({ thinking: false });
+    expect(body.max_tokens as number).toBeGreaterThan(600);
+    expect(body.max_tokens as number).toBeLessThanOrEqual(4500);
+    expect(JSON.stringify(body)).not.toContain('test-key');
+    expect(output.tokens).toBe(900);
+    expect(output.source).toContain('__GAME_TEST__');
+  });
+
+  it('never sends the iAgent-only flag to DeepSeek and reports the provider error status', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    create.mockRejectedValueOnce(Object.assign(new Error('gateway said no'), { status: 429 }));
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'deepseek', model: 'deepseek-v4-pro', apiKey: 'deepseek-secret',
+    });
+    await expect(driver.generate({
+      goal: 'Rename the menu and keep controls intact', design: 'design', current: '', failure: '',
+      attempt: 1, remainingTokens: 20000,
+    })).rejects.toThrow(/DeepSeek request failed \(HTTP 429\).*gateway said no/);
+    const body = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('chat_template_kwargs');
+    expect(body.max_tokens).toBe(4500);
+  });
+
+  it('refuses to spend a call when the remaining token budget cannot hold a source file', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'iagent', model: 'iagent/standard', apiKey: 'test-key',
+    });
+    await expect(driver.generate({
+      goal: 'Rename the menu and keep controls intact', design: 'd'.repeat(8000), current: 'c'.repeat(8000),
+      failure: '', attempt: 2, remainingTokens: 1500,
+    })).rejects.toThrow(/budget too small/);
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeepSeekAgent iAgent compatibility', () => {
+  it('keeps the iAgent `reasoning` field and sends thinking off with tools', async () => {
+    const { DeepSeekAgent } = await import('@/lib/agent/deepseek');
+    create.mockReset();
+    create.mockResolvedValueOnce({
+      choices: [{
+        finish_reason: 'stop',
+        message: { role: 'assistant', content: 'done', reasoning: 'visible chain' },
+      }],
+      usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+    });
+    const agent = new DeepSeekAgent({
+      provider: 'iagent', model: 'iagent/standard', apiKey: 'test-key',
+      baseUrl: CONFIG.providers.iagent.defaultBaseUrl, fallbackModel: 'iagent/standard',
+    }, 'system prompt', '/tmp/unused');
+    const events: Array<{ type: string; content?: string }> = [];
+    const response = await agent.sendMessageStream('hello', event => { events.push(event as never); });
+    const body = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(body.chat_template_kwargs).toEqual({ thinking: false });
+    expect(events.some(event => event.type === 'reasoning' && event.content === 'visible chain')).toBe(true);
+    expect(agent.getHistory().at(-1)?.reasoning_content).toBe('visible chain');
+    expect(response.message).toBe('done');
+  });
+});

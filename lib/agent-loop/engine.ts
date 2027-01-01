@@ -18,7 +18,7 @@ import {
 
 export interface LoopDriver {
   generate(input: { goal: string; current: string; design: string; failure: string;
-    attempt: number; signal?: AbortSignal }): Promise<{ source: string; tokens: number }>;
+    attempt: number; remainingTokens?: number; signal?: AbortSignal }): Promise<{ source: string; tokens: number }>;
   build(): Promise<{ success: boolean; errors: string[]; html: string; buildId?: string; staged?: boolean }>;
   test(html: string, contract: GameTestContract): Promise<{
     report: Pick<QualityReport,'status'|'runId'|'contractSha256'>; reportPath: string;
@@ -169,7 +169,8 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
           saveLoopState(root, s);
           output = await driver.generate({
             goal: s.goal, design: serialized, current: readLoopSource(root),
-            failure: s.lastFailure || '', attempt: s.attempt, signal,
+            failure: s.lastFailure || '', attempt: s.attempt,
+            remainingTokens: s.tokenBudget - s.tokensUsed, signal,
           });
         }
         if (!Number.isSafeInteger(output.tokens) || output.tokens < 1 ||

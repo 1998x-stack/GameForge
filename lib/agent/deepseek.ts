@@ -13,6 +13,7 @@ import {
 import { getOpenAITools, toolRegistry } from './tools';
 import { executeTool } from './tool-kernel';
 import { CONFIG } from '@/lib/config';
+import { providerDefaults, withProviderExtras } from '@/lib/provider';
 
 function toOpenAIMessages(
   messages: AgentMessage[],
@@ -97,7 +98,7 @@ export class DeepSeekAgent implements AgentSession {
 
     this.client = new OpenAI({
       apiKey: config.apiKey,
-      baseURL: config.baseUrl || CONFIG.providers.deepseek.defaultBaseUrl,
+      baseURL: config.baseUrl || providerDefaults(config.provider).defaultBaseUrl,
     });
   }
 
@@ -176,9 +177,11 @@ export class DeepSeekAgent implements AgentSession {
       const responseMessage = choice.message;
 
       const assistantContent = responseMessage.content ?? '';
+      // DeepSeek sends `reasoning_content`; iAgent's vLLM gateway sends `reasoning`.
+      const rawMessage = responseMessage as unknown as Record<string, unknown>;
       const reasoningContent =
-        (responseMessage as unknown as Record<string, unknown>)
-          .reasoning_content as string | undefined;
+        (rawMessage.reasoning_content as string | undefined) ??
+        (rawMessage.reasoning as string | undefined);
 
       if (reasoningContent) {
         await onEvent?.({ type: 'reasoning', content: reasoningContent });
@@ -303,11 +306,11 @@ export class DeepSeekAgent implements AgentSession {
     signal?: AbortSignal,
   ): Promise<OpenAI.Chat.Completions.ChatCompletion> {
     try {
-      return await this.client.chat.completions.create({
+      return await this.client.chat.completions.create(withProviderExtras(this.config.provider, {
         model: this.config.model,
         messages,
         tools: getOpenAITools(this.config),
-      }, { signal });
+      }), { signal });
     } catch (err) {
       signal?.throwIfAborted();
       const fallback = this.config.fallbackModel;
@@ -316,11 +319,11 @@ export class DeepSeekAgent implements AgentSession {
         type: 'message',
         content: `[Primary model unavailable, retrying with ${fallback}...]`,
       });
-      return await this.client.chat.completions.create({
+      return await this.client.chat.completions.create(withProviderExtras(this.config.provider, {
         model: fallback,
         messages,
         tools: getOpenAITools(this.config),
-      }, { signal });
+      }), { signal });
     }
   }
 

@@ -32,7 +32,7 @@ Clear `.next` when switching between `dev` and `build`; their caches are incompa
 
 Use the existing TypeScript/React style, `@/` imports, and two-space indentation. Components and types use PascalCase; functions, variables, and files use camelCase or kebab-case consistent with nearby code. Put shared constants, timeouts, and allowlists in `lib/config.ts` rather than hardcoding them.
 
-Preserve the architecture’s browser-safety rules: `app/page.tsx` must dynamically import `HomeContent` with `ssr: false`; never add `allow-same-origin` to the preview iframe; and import `buildGame` statically. Game scripts use the `gameCanvas` ID, shared scaffold utilities, and module scripts. DeepSeek is currently the only implemented provider.
+Preserve the architecture’s browser-safety rules: `app/page.tsx` must dynamically import `HomeContent` with `ssr: false`; never add `allow-same-origin` to the preview iframe; and import `buildGame` statically. Game scripts use the `gameCanvas` ID, shared scaffold utilities, and module scripts. DeepSeek and the iAgent gateway (`iagent/standard`) are the implemented providers; provider defaults and request extras live in `lib/provider.ts`.
 
 ## Testing
 

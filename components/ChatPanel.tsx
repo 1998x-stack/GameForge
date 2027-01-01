@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useLanguage } from './Language';
+import { providerLabel } from '@/lib/provider';
 import { Send, Square, Loader2, ChevronDown, ChevronRight, Copy, Check, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
 
 export interface ToolCall {
@@ -37,6 +38,7 @@ interface Props {
   blocked?: string;
   sessionId: string;
   todoUpdate?: TodoUpdate | null;
+  provider?: string;
 }
 
 export default function ChatPanel({
@@ -48,6 +50,7 @@ export default function ChatPanel({
   isGenerating, blocked,
   sessionId,
   todoUpdate,
+  provider,
 }: Props) {
   const t = useLanguage();
   const examplePrompts = [
@@ -308,7 +311,7 @@ export default function ChatPanel({
   return (
     <div className="flex flex-col h-full bg-panel-bg">
       <header className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <h2 className="text-sm font-semibold">{t('AI assistant', 'AI 助手')} · DeepSeek</h2>
+        <h2 className="text-sm font-semibold">{t('AI assistant', 'AI 助手')} · {providerLabel(provider || 'deepseek')}</h2>
         {!configured && <button onClick={onOpenSettings} className="text-sm text-rose-300">
           {t('Set API key', '配置密钥')}
         </button>}

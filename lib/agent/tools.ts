@@ -8,6 +8,7 @@ import OpenAI from 'openai';
 import { AgentConfig, ToolDefinition, ToolHandler } from './types';
 import { buildGame } from '@/lib/build/packager';
 import { CONFIG } from '@/lib/config';
+import { providerDefaults, withProviderExtras } from '@/lib/provider';
 import { gitLog, gitDiff, gitDiffStaged, gitStatus } from '@/lib/git';
 import { githubPush } from '@/lib/github';
 import { analyzeGame } from '@/lib/runtime/analyzer';
@@ -626,9 +627,10 @@ async function delegateSubagentHandler(
   subagentCounters.set(root, activeCount + 1);
 
   try {
+    const subagentDefaults = providerDefaults(config.provider);
     const client = new OpenAI({
       apiKey: config.apiKey,
-      baseURL: config.baseUrl || CONFIG.providers.deepseek.defaultBaseUrl,
+      baseURL: config.baseUrl || subagentDefaults.defaultBaseUrl,
     });
 
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -636,7 +638,7 @@ async function delegateSubagentHandler(
       { role: 'user', content: instruction },
     ];
 
-    const subagentModel = config.fallbackModel || CONFIG.providers.deepseek.fallbackModel;
+    const subagentModel = config.fallbackModel || subagentDefaults.fallbackModel;
 
     for (let iteration = 0; iteration < SUBAGENT_MAX_ITERATIONS; iteration++) {
       // Respect parent agent cancellation
@@ -646,11 +648,11 @@ async function delegateSubagentHandler(
 
       const subagentTimeout = config.toolTimeout || CONFIG.agent.toolTimeoutMs;
       const response = await Promise.race([
-        client.chat.completions.create({
+        client.chat.completions.create(withProviderExtras(config.provider, {
           model: subagentModel,
           messages,
           tools: getOpenAIToolsFiltered('subagent'),
-        }),
+        })),
         new Promise<never>((_, reject) =>
           setTimeout(
             () => reject(new Error(`Subagent API call timed out after ${subagentTimeout}ms`)),
@@ -927,7 +929,7 @@ async function gameRuntimeHandler(
   }
   const scenario = generateTestScenario(analysis);
 
-  const fallbackModel = config.fallbackModel || CONFIG.providers.deepseek.fallbackModel;
+  const fallbackModel = config.fallbackModel || providerDefaults(config.provider).fallbackModel;
 
   const testReport: string[] = [];
   const stateHistory: Record<string, unknown>[] = [];
@@ -980,7 +982,7 @@ async function gameRuntimeHandler(
       // Layer 3: AI-driven test loop (fallback for unknown game types)
       const client = new OpenAI({
         apiKey: config.apiKey,
-        baseURL: config.baseUrl || CONFIG.providers.deepseek.defaultBaseUrl,
+        baseURL: config.baseUrl || providerDefaults(config.provider).defaultBaseUrl,
       });
 
       for (let step = 0; step < maxSteps; step++) {
@@ -1012,7 +1014,7 @@ async function gameRuntimeHandler(
         let action = 'none';
         try {
           apiCalls++;
-          const response = await client.chat.completions.create({
+          const response = await client.chat.completions.create(withProviderExtras(config.provider, {
             model: fallbackModel,
             messages: [
               {
@@ -1025,9 +1027,9 @@ async function gameRuntimeHandler(
                 content: `Game state:\n${stateText}\n\nNext action (key name only):`,
               },
             ],
-            max_tokens: 10,
+            max_tokens: 32,
             temperature: 0.3,
-          });
+          }));
 
           action = (response.choices[0]?.message?.content || 'none').trim();
           // Clean up any extra text

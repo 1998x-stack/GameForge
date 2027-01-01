@@ -9,10 +9,11 @@ export function createAgent(
   const provider = config.provider.toLowerCase();
   switch (provider) {
     case 'deepseek':
+    case 'iagent':
       return new DeepSeekAgent(config, systemPrompt, workspaceRoot);
     default:
       throw new Error(
-        `Unsupported provider: "${config.provider}". Supported providers: deepseek`,
+        `Unsupported provider: "${config.provider}". Supported providers: deepseek, iagent`,
       );
   }
 }

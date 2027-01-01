@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Eye, EyeOff, Save, Settings as Gear } from 'lucide-react';
 import { CONFIG } from '@/lib/config';
+import { providerDefaults, providerForBaseUrl, providerLabel } from '@/lib/provider';
 import { useLanguage } from './Language';
 import styles from './SettingsModal.module.css';
 
@@ -16,12 +17,12 @@ export interface AppSettings {
 
 const key = 'ai-game-settings';
 const credentialsKey = 'gameforge-tab-credentials';
-const defaults = CONFIG.providers.deepseek;
+const deepseekDefaults = CONFIG.providers.deepseek;
 const empty: AppSettings = {
-  provider: 'DeepSeek', apiKey: '', githubToken: '',
-  model: defaults.defaultModel, baseUrl: defaults.defaultBaseUrl,
+  provider: providerLabel('deepseek'), apiKey: '', githubToken: '',
+  model: deepseekDefaults.defaultModel, baseUrl: deepseekDefaults.defaultBaseUrl,
 };
-const modelName = /^[a-zA-Z0-9._-]{1,100}$/;
+const modelName = /^[a-zA-Z0-9._\/-]{1,100}$/;
 function validBase(value: string) {
   try {
     const url = new URL(value);
@@ -33,15 +34,18 @@ function validBase(value: string) {
 export function loadSettings(): AppSettings {
   try {
     const stored = JSON.parse(localStorage.getItem(key) || '{}');
+    const baseUrl = typeof stored?.baseUrl === 'string' && validBase(stored.baseUrl) ? stored.baseUrl : empty.baseUrl;
+    const provider = providerLabel(providerForBaseUrl(baseUrl));
     // Never reuse another provider's credentials when upgrading a saved configuration.
-    if (stored?.provider && stored.provider !== 'DeepSeek') return empty;
+    if (stored?.provider && stored.provider !== provider) return empty;
+    const defaults = providerDefaults(provider);
     const auth = JSON.parse(sessionStorage.getItem(credentialsKey) || 'null') ?? stored;
     return {
-      provider: 'DeepSeek',
+      provider,
       apiKey: typeof auth?.apiKey === 'string' ? auth.apiKey : '',
       githubToken: typeof auth?.githubToken === 'string' ? auth.githubToken : '',
-      model: typeof stored?.model === 'string' && modelName.test(stored.model) ? stored.model : empty.model,
-      baseUrl: typeof stored?.baseUrl === 'string' && validBase(stored.baseUrl) ? stored.baseUrl : empty.baseUrl,
+      model: typeof stored?.model === 'string' && modelName.test(stored.model) ? stored.model : defaults.defaultModel,
+      baseUrl,
     };
   } catch { return empty; }
 }
@@ -78,15 +82,28 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   }, [open, initial]);
 
   function save() {
-    const next = { ...settings, apiKey: settings.apiKey.trim(), githubToken: settings.githubToken.trim(),
-      model: settings.model.trim() || empty.model, baseUrl: settings.baseUrl.trim() || empty.baseUrl };
-    if (!modelName.test(next.model)) {
-      return setError(t('Check the model name. Use letters, digits, periods, dashes or underscores.',
-        '请检查模型名称，只能使用字母、数字、点、短横线和下划线。'));
+    const baseUrl = settings.baseUrl.trim() || empty.baseUrl;
+    if (!validBase(baseUrl)) {
+      return setError(t('Use an HTTPS address on an allowed provider host (' + CONFIG.providers.allowedBaseHosts.join(', ') + ') without credentials or query parameters.',
+        '请填写受支持的模型服务地址（' + CONFIG.providers.allowedBaseHosts.join('、') + '），使用 HTTPS，不要包含凭据或查询参数。'));
     }
-    if (!validBase(next.baseUrl)) {
-      return setError(t('Use an HTTPS address on api.deepseek.com without credentials or query parameters.',
-        '请填写 api.deepseek.com 的 HTTPS 地址，不要包含凭据或查询参数。'));
+    const provider = providerForBaseUrl(baseUrl);
+    const defaults = providerDefaults(provider);
+    const storedModel = settings.model.trim();
+    // A model id only works on the provider it belongs to; follow the endpoint
+    // when the field still holds the other provider's default.
+    const otherDefault = provider === 'iagent'
+      ? CONFIG.providers.deepseek.defaultModel : CONFIG.providers.iagent.defaultModel;
+    const next = { ...settings, provider: providerLabel(provider), apiKey: settings.apiKey.trim(),
+      githubToken: settings.githubToken.trim(), baseUrl,
+      model: !storedModel || storedModel === otherDefault ? defaults.defaultModel : storedModel };
+    if (!modelName.test(next.model)) {
+      return setError(t('Check the model name. Use letters, digits, periods, dashes, slashes or underscores.',
+        '请检查模型名称，只能使用字母、数字、点、短横线、斜线和下划线。'));
+    }
+    if (provider === 'iagent' && !next.model.includes('/')) {
+      return setError(t('iAgent model IDs use the instance/model format, for example iagent/standard.',
+        'iAgent 模型名称需使用 实例/模型 格式，例如 iagent/standard。'));
     }
     try {
       const { apiKey, githubToken, ...preferences } = next;
@@ -105,6 +122,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
   }
   if (!open) return null;
 
+  const defaults = providerDefaults(providerForBaseUrl(settings.baseUrl.trim() || empty.baseUrl));
   return <dialog ref={dialog} aria-labelledby="settings-modal-title" className={styles.dialog}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }} onCancel={onClose}>
     <form onSubmit={event => { event.preventDefault(); save(); }}>
@@ -115,7 +133,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
       </header>
       <div className={styles.body}>
         <div>
-          <h3>DeepSeek</h3>
+          <h3>{providerLabel(providerForBaseUrl(settings.baseUrl.trim() || empty.baseUrl))}</h3>
           <p>{t('Optional for AI editing. Local play, coding and verification work without a key.',
             '仅在使用 AI 修改游戏时需要。试玩、编写代码和本地验证均无需密钥。')}</p>
         </div>
@@ -124,7 +142,7 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
           <div className={styles.secret}>
             <input id="api-key" autoComplete="off" spellCheck={false} maxLength={512}
               type={showKey ? 'text' : 'password'} value={settings.apiKey}
-              onChange={e => update('apiKey', e.target.value)} placeholder="sk-…"/>
+              onChange={e => update('apiKey', e.target.value)} placeholder="sk-… or igw_…"/>
             <button type="button" onClick={() => setShowKey(v => !v)}
               aria-label={showKey ? t('Hide API key', '隐藏 API 密钥') : t('Show API key', '显示 API 密钥')}>
               {showKey ? <EyeOff size={17}/> : <Eye size={17}/>}

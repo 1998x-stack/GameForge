@@ -147,7 +147,7 @@ function dispatch(root: string, lease: Lease, config?: AgentConfig, factory: Dri
       let state = db.commit(lease, () => loadLoopState(root));
       if (!state) throw new Error('Missing checkpoint');
       const driver: LoopDriver = factory(root, {
-        ...config, signal: controller.signal, provider: 'deepseek',
+        ...config, signal: controller.signal, provider: config?.provider ?? 'deepseek',
         apiKey: config?.apiKey ?? '', model: config?.model ?? CONFIG.providers.deepseek.defaultModel,
       });
       if (state.verifyOnly || !config?.apiKey) {
@@ -156,7 +156,7 @@ function dispatch(root: string, lease: Lease, config?: AgentConfig, factory: Dri
       for (let i = 0; i < CONFIG.forge.maxSteps; i++) {
         if (isTerminal(state.phase) || state.phase === 'awaiting-approval') return;
         if (!state.verifyOnly && state.phase === 'generating' && !state.generationReserved && !config?.apiKey) {
-          appendLoopEvent(state, 'generating', 'Interrupted. Reauthorize DeepSeek explicitly to continue.');
+          appendLoopEvent(state, 'generating', 'Interrupted. Reauthorize the model provider explicitly to continue.');
           saveLoopState(root, state);
           return;
         }

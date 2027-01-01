@@ -407,7 +407,7 @@ function Studio() {
           configured={!!settings.apiKey.trim()} visible={showChat} isGenerating={isGenerating}
           blocked={dirty ? t('Save or reload your code before sending.', '发送前请先保存或重新加载代码。') :
             running ? t('Wait for local verification to finish.', '请等待本地验证完成。') : undefined}
-          sessionId={sessionId} todoUpdate={todoUpdate}/>
+          sessionId={sessionId} todoUpdate={todoUpdate} provider={settings.provider}/>
       </aside>
       {showChat && !isMobile && <div className={styles.split} onMouseDown={handleMouseDown}/>}
       <main hidden={chatOnly} className={styles.main}>

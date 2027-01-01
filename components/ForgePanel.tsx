@@ -11,6 +11,7 @@ import { GameArt, gameInfo, type Genre } from './GameArt';
 import { useLanguage } from './Language';
 import styles from './ForgePanel.module.css';
 import type { AppSettings } from './SettingsModal';
+import { providerLabel } from '@/lib/provider';
 
 interface Snapshot {
   state: (LoopState & { durable?: boolean }) | null;
@@ -248,7 +249,8 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
               </div>
             </>}
             {!state.durable && !data.running && !canStart && !waiting && <button disabled={busy} onClick={() => command('resume')}>
-              {state.verifyOnly ? t('Resume verification', '继续验证') : t('Resume with DeepSeek', '授权 DeepSeek 继续')}
+              {state.verifyOnly ? t('Resume verification', '继续验证')
+                : t('Resume with ' + providerLabel(settings.provider), '授权 ' + providerLabel(settings.provider) + ' 继续')}
             </button>}
             {testedId && <div className={styles.actions + ' ' + styles.tested}>
               <button className={styles.play} onClick={() => onPreview(testedId, design.genre)}>
@@ -310,14 +312,14 @@ export default function ForgePanel({ sessionId, title, settings, active, chatBus
           </section>}
           {canStart && !state?.durable && <section>
             <details className={styles.develop}>
-              <summary>{t('Develop with DeepSeek', '用 DeepSeek 修改游戏')} · {t('Optional', '可选')}</summary>
+              <summary>{t('Develop with ' + providerLabel(settings.provider), '用 ' + providerLabel(settings.provider) + ' 修改游戏')} · {t('Optional', '可选')}</summary>
               <p>{t('Rewrites game.js and tests the result. This can use two paid calls including a repair. Review any new behavior manually.',
                 '将重写 game.js 并验证结果，可能产生两次付费调用，包含一次修复。新增玩法仍需手动验收。')}</p>
               <textarea aria-label={t('Iteration goal', '迭代目标')} rows={3} maxLength={2000} value={goal}
                 onChange={event => setGoal(event.target.value)}
                 placeholder={t('Describe one change and how to check it…', '描述一项修改及验收方法…')}/>
               <button disabled={busy || (!!settings.apiKey && goal.trim().length < 8)} onClick={() => command('develop')}>
-                {settings.apiKey ? t('Start development', '开始开发') : t('Configure DeepSeek', '配置 DeepSeek')}
+                {settings.apiKey ? t('Start development', '开始开发') : t('Configure ' + providerLabel(settings.provider), '配置 ' + providerLabel(settings.provider))}
               </button>
             </details>
           </section>}

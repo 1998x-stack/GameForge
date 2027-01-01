@@ -18,8 +18,15 @@ const { values: args } = parseArgs({ options: {
   model: { type: 'string' }, goal: { type: 'string' }, fixture: { type: 'boolean' },
   'allow-local-browser': { type: 'boolean' },
 } });
-const key = args.model && !args.fixture ? process.env.DEEPSEEK_API_KEY : undefined;
+// Model ids with an `iagent/` prefix are routed to the iAgent gateway.
+const providerName = args.model && !args.fixture
+  ? (/^iagent\//i.test(args.model) ? 'iagent' : 'deepseek') : undefined;
+const key = providerName
+  ? process.env[providerName === 'iagent' ? 'IAUTO_API_KEY' : 'DEEPSEEK_API_KEY'] : undefined;
+const baseUrl = providerName === 'iagent'
+  ? (process.env.IAUTO_BASE_URL || 'https://iagent.iauto.com/v1') : undefined;
 delete process.env.DEEPSEEK_API_KEY;
+delete process.env.IAUTO_API_KEY;
 const mode = args.fixture ? 'fixture' : args.model ? 'develop' : 'verify';
 const image = process.env.AI_GAME_SANDBOX_IMAGE || '';
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -97,9 +104,12 @@ try {
   const goal = args.fixture ? 'Rename the menu to MOON TRAIL and preserve all controls.' :
     args.goal && fs.readFileSync(args.goal, 'utf8').trim();
   if (args.model) {
-    check(/^deepseek-[a-z0-9._-]{1,91}$/i.test(args.model), 'Specify a DeepSeek model ID');
+    check(providerName === 'iagent'
+      ? /^iagent\/[a-z0-9._\/-]{1,90}$/i.test(args.model)
+      : /^deepseek-[a-z0-9._-]{1,91}$/i.test(args.model), 'Specify a supported model ID');
     check(goal.length >= 8 && goal.length <= 2000, 'Goal must be 8–2000 characters');
-    check(key?.trim() && key.length <= 512, 'Missing or invalid DEEPSEEK_API_KEY');
+    check(key?.trim() && key.length <= 512,
+      providerName === 'iagent' ? 'Missing or invalid IAUTO_API_KEY' : 'Missing or invalid DEEPSEEK_API_KEY');
   }
   if (goal) save('goal.txt', goal);
   if (image) {
@@ -110,7 +120,8 @@ try {
       'A pinned Docker sandbox is required');
     check(!(args.source || args.model) || args['allow-local-browser'], 'Use pinned Docker or explicitly authorize development Chromium');
   }
-  Object.assign(summary, { template: args.template, model: args.model, sandbox: image || 'development-only' });
+  Object.assign(summary, { template: args.template, model: args.model, provider: providerName,
+    baseUrl, sandbox: image || 'development-only' });
   event('deploy');
   studio = await startStudio(args.fixture ? await fixture() : undefined, image);
   client = await request.newContext({ baseURL: studio.origin, extraHTTPHeaders: { Origin: studio.origin } });
@@ -141,7 +152,8 @@ try {
   event('submit', { mode });
   const commandId = randomUUID();
   const command = { commandId, runId: null, sourceRevision: revision, action: mode === 'verify' ? 'verify' : 'develop' };
-  if (mode !== 'verify') Object.assign(command, { goal, model: args.model || 'fixture', apiKey: args.fixture ? 'fixture-key-only' : key });
+  if (mode !== 'verify') Object.assign(command, { goal, model: args.model || 'fixture',
+    apiKey: args.fixture ? 'fixture-key-only' : key, ...(baseUrl ? { baseUrl } : {}) });
   const { id } = await call(endpoint, 'POST', command, 202);
   Object.assign(summary, { commandId, runId: id, inputRevision: revision });
   const deadline = Date.now() + 330000;

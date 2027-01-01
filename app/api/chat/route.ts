@@ -8,6 +8,7 @@ import { gitCommit } from '@/lib/git';
 import fs from 'fs/promises';
 import path from 'path';
 import { redactSecrets, validateBaseUrl } from '@/lib/security/validation';
+import { providerDefaults, providerForBaseUrl } from '@/lib/provider';
 import { projectRequestGuard } from '@/lib/security/request';
 import { appendSessionDelta, restoreSessionWorkspace, withSessionLock } from '@/lib/session/session-module';
 
@@ -303,12 +304,14 @@ async function openSession(sessionId: string, config: ChatRequest['config']): Pr
 
     agent = createAgent(
       {
-        provider: config.provider.toLowerCase() as 'deepseek' | 'openai' | 'claude',
+        provider: config.provider.toLowerCase() as 'deepseek' | 'iagent' | 'openai' | 'claude',
         apiKey: config.apiKey,
         model: config.model,
         baseUrl: config.baseUrl,
         githubToken: config.githubToken,
-        fallbackModel: CONFIG.providers.deepseek.fallbackModel,
+        fallbackModel: config.provider.toLowerCase() === 'iagent'
+          ? CONFIG.providers.iagent.fallbackModel
+          : CONFIG.providers.deepseek.fallbackModel,
       },
       systemPrompt,
       workspace.workspacePath,
@@ -368,7 +371,16 @@ export async function POST(request: Request) {
       return Response.json({ error: msg }, { status: 400 });
     }
 
-    config.baseUrl = validateBaseUrl(config.baseUrl || CONFIG.providers.deepseek.defaultBaseUrl, CONFIG.providers.allowedBaseHosts);
+    const providerName = config.provider.toLowerCase();
+    config.baseUrl = validateBaseUrl(config.baseUrl || providerDefaults(providerName).defaultBaseUrl,
+      CONFIG.providers.allowedBaseHosts);
+    // Never send one provider's endpoint to another provider's host.
+    if (providerForBaseUrl(config.baseUrl) !== providerName) {
+      return Response.json(
+        { error: `Provider ${config.provider} cannot use ${config.baseUrl}` },
+        { status: 400 },
+      );
+    }
 
     if (body.stream) {
       return handleStreamingResponse(message, sessionId, request.signal, config);

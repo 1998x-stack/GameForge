@@ -1,5 +1,5 @@
 export interface AgentConfig {
-  provider: 'deepseek' | 'openai' | 'claude';
+  provider: 'deepseek' | 'iagent' | 'openai' | 'claude';
   apiKey: string;
   model: string;
   baseUrl?: string;

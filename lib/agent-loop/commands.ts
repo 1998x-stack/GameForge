@@ -1,5 +1,6 @@
 import { CONFIG } from '@/lib/config';
 import { validateBaseUrl } from '@/lib/security/validation';
+import { providerForBaseUrl } from '@/lib/provider';
 import { imageReference, sandboxMode } from '@/lib/sandbox/runner';
 import { isStarter, prepareStarter } from '@/lib/workspace/starter';
 import { isTerminal, loadLoopState, readLoopSource, sha256 } from './state';
@@ -73,12 +74,15 @@ export function executeCommand(root: string, input: unknown, decisionsOnly = fal
     if (!verify) {
       const { apiKey } = body;
       if (typeof apiKey !== 'string' || !apiKey.trim() || apiKey.length > 512 ||
-          typeof model !== 'string' || !/^[a-zA-Z0-9._-]{1,100}$/.test(model) ||
+          typeof model !== 'string' || !/^[a-zA-Z0-9._\/-]{1,100}$/.test(model) ||
           (baseUrl !== undefined && typeof baseUrl !== 'string')) {
-        throw new CommandError('Configure DeepSeek in Settings.', 400);
+        throw new CommandError('Configure a supported model provider in Settings.', 400);
       }
-      config = { provider: 'deepseek' as const, apiKey, model,
-        baseUrl: validateBaseUrl(baseUrl || CONFIG.providers.deepseek.defaultBaseUrl, CONFIG.providers.allowedBaseHosts) };
+      const resolvedBaseUrl = validateBaseUrl(
+        baseUrl || CONFIG.providers.deepseek.defaultBaseUrl, CONFIG.providers.allowedBaseHosts);
+      // The provider is implied by the (allow-listed) endpoint host.
+      const provider = providerForBaseUrl(resolvedBaseUrl);
+      config = { provider, apiKey, model, baseUrl: resolvedBaseUrl };
     }
     const id = launchRun(root, { mode: action, goal: typeof goal === 'string' ? goal : undefined, config });
     return { status: 202, body: { id } };

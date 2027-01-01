@@ -109,17 +109,23 @@ export const CONFIG = {
     browserPool: { maxInstances: 3, idleTimeoutMs: 300_000, maxMemoryPerPageMb: 512,
       maxPagesPerInstance: 5, cleanupIntervalMs: 60_000 },
     aiDecision: { enabled: true, maxApiCalls: 10, model: 'deepseek-v4-flash',
-      temperature: 0.3, maxTokens: 10, fallbackToRandom: true },
+      temperature: 0.3, maxTokens: 32, fallbackToRandom: true },
   },
 
   // ── Providers ──
   providers: {
-    allowed: Object.freeze(new Set(['deepseek'])),
-    allowedBaseHosts: ['api.deepseek.com'] as const,
+    allowed: Object.freeze(new Set(['deepseek', 'iagent'])),
+    allowedBaseHosts: ['api.deepseek.com', 'iagent.iauto.com'] as const,
     deepseek: {
       defaultBaseUrl: 'https://api.deepseek.com',
       defaultModel: 'deepseek-v4-pro',
       fallbackModel: 'deepseek-v4-flash',
+    },
+    // Local iAgent gateway (OpenAI-compatible); model ids contain a slash.
+    iagent: {
+      defaultBaseUrl: 'https://iagent.iauto.com/v1',
+      defaultModel: 'iagent/standard',
+      fallbackModel: 'iagent/standard',
     },
   },
 
