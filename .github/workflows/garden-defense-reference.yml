@@ -1,0 +1,45 @@
+name: Garden Defense reference gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, stage/gameforge]
+    paths:
+      - 'workspace/reference-games/garden-defense/**'
+      - 'scripts/garden-defense-*.mjs'
+      - '.github/workflows/garden-defense-reference.yml'
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Trusted behavior oracle (24 Golden families)
+        run: node scripts/garden-defense-oracle.mjs
+      - name: Predeclared semantic mutation gate (>=90%, criticals killed)
+        run: node scripts/garden-defense-mutation.mjs garden-defense-mutation.json
+      - name: 100 trajectories x 20 checkpoints determinism and restore gate
+        run: node scripts/garden-defense-replay.mjs garden-defense-replay.json
+      - name: Install Chromium for the contract runner
+        run: npx playwright install --with-deps chromium
+      - name: Build and Docker-isolated contract verification
+        env:
+          GARDEN_DEFENSE_EVIDENCE_DIR: garden-defense-evidence
+        run: |
+          docker build -f sandbox/Dockerfile -t gameforge-skill:local .
+          export AI_GAME_SANDBOX_IMAGE="$(docker image inspect --format='{{.Id}}' gameforge-skill:local)"
+          node workspace/reference-games/garden-defense/tools/verify.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garden-defense-${{ github.sha }}
+          path: |
+            garden-defense-mutation.json
+            garden-defense-replay.json
+            garden-defense-evidence/
+          if-no-files-found: error

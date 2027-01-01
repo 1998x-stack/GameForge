@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "name": "Garden Defense: placement and lane readiness",
+  "name": "Garden Defense: placement, economy, lanes and spawning",
   "seed": 20260101,
   "viewport": {
     "width": 900,
@@ -28,6 +28,11 @@
           "value": 1
         },
         {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 150
+        },
+        {
           "type": "game-over",
           "expected": false
         },
@@ -37,7 +42,45 @@
       ]
     },
     {
-      "id": "place",
+      "id": "select-card",
+      "name": "Clicking the Peashooter packet selects it",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 333,
+          "y": 805
+        },
+        {
+          "type": "wait",
+          "ms": 100
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-changed",
+          "key": "selected"
+        },
+        {
+          "type": "state-equals",
+          "key": "selected",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 150
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "place-sunflower",
       "name": "Place a sunflower on the lawn",
       "actions": [
         {
@@ -66,13 +109,249 @@
         },
         {
           "type": "state-equals",
+          "key": "plants",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
           "key": "plantsPlaced",
           "value": 1
         },
         {
           "type": "state-equals",
+          "key": "sun",
+          "value": 100
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 5
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "place-peashooter",
+      "name": "Place a peashooter after selecting its packet",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 333,
+          "y": 805
+        },
+        {
+          "type": "click",
+          "x": 162,
+          "y": 480
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
           "key": "selected",
-          "value": 0
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "plants",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "plantsPlaced",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 50
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "reject-duplicate",
+      "name": "A second plant on the same tile is rejected",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 113,
+          "y": 805
+        },
+        {
+          "type": "click",
+          "x": 162,
+          "y": 480
+        },
+        {
+          "type": "click",
+          "x": 162,
+          "y": 480
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "plants",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "plantsPlaced",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 100
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "reject-insufficient-sun",
+      "name": "A plant that costs more than the remaining sun is rejected",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 333,
+          "y": 805
+        },
+        {
+          "type": "click",
+          "x": 162,
+          "y": 480
+        },
+        {
+          "type": "click",
+          "x": 258,
+          "y": 480
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "plants",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "plantsPlaced",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 50
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "sunflower-yield",
+      "name": "A sunflower produces sun after five seconds",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "click",
+          "x": 113,
+          "y": 805
+        },
+        {
+          "type": "click",
+          "x": 162,
+          "y": 480
+        },
+        {
+          "type": "wait",
+          "ms": 2900
+        },
+        {
+          "type": "wait",
+          "ms": 2400
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "plants",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "sun",
+          "value": 125
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "spawn-zombie",
+      "name": "First zombie spawns after eight seconds",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-changed",
+          "key": "enemies"
+        },
+        {
+          "type": "state-equals",
+          "key": "enemies",
+          "value": 1
+        },
+        {
+          "type": "game-over",
+          "expected": false
         },
         {
           "type": "no-errors"

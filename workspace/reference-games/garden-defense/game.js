@@ -1,50 +1,75 @@
 // Garden Defense — lane defense prototype built on utils.js primitives.
 // Design: 900x800 canvas, 5 rows x 9 columns lawn, click-to-place plants.
-// Deterministic: all spawns use SeededRandom(20260101); no external assets.
+// Deterministic: all spawns use the seeded RNG in this file; no external assets.
+// The simulation core (GARDEN/PLANTS/.../GardenCore) is DOM-free so Node
+// harnesses can import this module and step it directly. GardenDefense adds
+// rendering, input and the optional fixed-timestep accumulator (`?fixed=1`).
 
-const DESIGN_W = 900;
-const DESIGN_H = 800;
-const HUD_H = 140;
-const COLS = 9;
-const ROWS = 5;
-const CELL = 96;
-const LAWN_X = 18;
-const LAWN_Y = HUD_H;
-const LAWN_W = COLS * CELL;
-const LAWN_H = ROWS * CELL;
-const CARD_W = 190;
-const CARD_H = 110;
-const CARD_GAP = 30;
-const CARD_Y = 650;
-const START_SUN = 150;
-const GAME_SEED = 20260101;
+const GARDEN = Object.freeze({
+  DESIGN_W: 900,
+  DESIGN_H: 800,
+  HUD_H: 140,
+  COLS: 9,
+  ROWS: 5,
+  CELL: 96,
+  LAWN_X: 18,
+  LAWN_Y: 140,
+  LAWN_W: 864,
+  LAWN_H: 480,
+  CARD_W: 190,
+  CARD_H: 110,
+  CARD_GAP: 30,
+  CARD_Y: 650,
+  START_SUN: 150,
+  SEED: 20260101,
+  FIXED_DT: 1 / 60,
+});
 
-const PLANTS = [
-    { id: 'sunflower', label: 'Sunflower', cost: 50, hp: 60, color: '#f2c14e' },
-    { id: 'peashooter', label: 'Peashooter', cost: 100, hp: 70, color: '#63c96b' },
-    { id: 'wallnut', label: 'Wall-nut', cost: 50, hp: 420, color: '#c78d4d' },
-];
+const PLANTS = Object.freeze([
+  Object.freeze({ id: 'sunflower', label: 'Sunflower', cost: 50, hp: 60, color: '#f2c14e' }),
+  Object.freeze({ id: 'peashooter', label: 'Peashooter', cost: 100, hp: 70, color: '#63c96b' }),
+  Object.freeze({ id: 'wallnut', label: 'Wall-nut', cost: 50, hp: 420, color: '#c78d4d' }),
+]);
 
-const ZOMBIES = {
-    walker: { hp: 80, speed: 15, dps: 22, color: '#8fa37a' },
-    cone: { hp: 150, speed: 12, dps: 26, color: '#7d9169' },
-};
+const ZOMBIES = Object.freeze({
+  walker: Object.freeze({ hp: 80, speed: 15, dps: 22, color: '#8fa37a' }),
+  cone: Object.freeze({ hp: 150, speed: 12, dps: 26, color: '#7d9169' }),
+});
 
-function cardRect(index) {
-    return {
-        x: LAWN_X + index * (CARD_W + CARD_GAP),
-        y: CARD_Y,
-        w: CARD_W,
-        h: CARD_H,
-    };
-}
+const RULES = Object.freeze({
+  SUNFLOWER_FIRST: 5,
+  SUNFLOWER_PERIOD: 9,
+  SUNFLOWER_YIELD: 25,
+  SKY_TIMER: 12,
+  SPAWN_FIRST: 8,
+  SPAWN_BASE: 9,
+  SPAWN_MIN: 3.5,
+  SPAWN_LEVEL_STEP: 0.5,
+  PEA_SPEED: 340,
+  PEA_DAMAGE: 20,
+  PEA_HALF_WIDTH: 24,
+  PEA_MARGIN: 60,
+  PEA_SHOOT_PERIOD: 1.5,
+  PEA_OFFSET_X: 26,
+  PEA_OFFSET_Y: -10,
+  PEA_TARGET_BEHIND: 12,
+  ENEMY_BLOCK_RANGE: 46,
+  ENEMY_LEAK_X: -18,
+  SPAWN_RIGHT_OFFSET: 34,
+  KILL_SCORE: 20,
+  PLACE_SCORE: 5,
+  WAVE_SIZE: 4,
+  LEVEL_SIZE: 5,
+  CONE_BASE_CHANCE: 0.12,
+  CONE_LEVEL_CHANCE: 0.08,
+  CONE_MAX_CHANCE: 0.45,
+});
 
-function cellCenter(row, col) {
-    return {
-        x: LAWN_X + col * CELL + CELL / 2,
-        y: LAWN_Y + row * CELL + CELL / 2,
-    };
-}
+// Rendering aliases for the constants the draw code was written against.
+const {
+  DESIGN_W, DESIGN_H, HUD_H, COLS, ROWS, CELL, LAWN_X, LAWN_Y, LAWN_W, LAWN_H,
+  CARD_W, CARD_H, CARD_GAP, CARD_Y, START_SUN, SEED: GAME_SEED,
+} = GARDEN;
 
 function roundRect(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
@@ -61,13 +86,350 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-export default class GardenDefense {
+function cellCenter(row, col) {
+  return {
+    x: GARDEN.LAWN_X + col * GARDEN.CELL + GARDEN.CELL / 2,
+    y: GARDEN.LAWN_Y + row * GARDEN.CELL + GARDEN.CELL / 2,
+  };
+}
+
+function cardRect(index) {
+  return {
+    x: GARDEN.LAWN_X + index * (GARDEN.CARD_W + GARDEN.CARD_GAP),
+    y: GARDEN.CARD_Y,
+    w: GARDEN.CARD_W,
+    h: GARDEN.CARD_H,
+  };
+}
+
+/** Same LCG-style generator as workspace/lib/utils.js SeededRandom. */
+class GardenRandom {
+  constructor(seed = GARDEN.SEED) {
+    this.seed = seed;
+    this.state = seed;
+  }
+  next() {
+    let t = (this.state += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  range(min, max) {
+    return min + Math.floor(this.next() * (max - min + 1));
+  }
+  reset() {
+    this.state = this.seed;
+  }
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+class GardenCore {
+  constructor(seed = GARDEN.SEED) {
+    this.seed = seed;
+    this.rng = new GardenRandom(seed);
+    this.reset(seed);
+  }
+
+  reset(seed = this.seed) {
+    this.seed = seed;
+    this.rng.seed = seed;
+    this.rng.reset();
+    this.state = 'playing';
+    this.level = 1;
+    this.sun = GARDEN.START_SUN;
+    this.score = 0;
+    this.wave = 0;
+    this.kills = 0;
+    this.time = 0;
+    this.selected = 0;
+    this.plantsPlaced = 0;
+    this.gameOver = false;
+    this.plants = [];
+    this.enemies = [];
+    this.peas = [];
+    this.effects = [];
+    this.spawnTimer = RULES.SPAWN_FIRST;
+    this.skyTimer = 6;
+    this.bestScore = this.bestScore ?? 0;
+    this.highScore = this.highScore ?? 0;
+  }
+
+  cellAt(x, y) {
+    if (x < GARDEN.LAWN_X || x >= GARDEN.LAWN_X + GARDEN.LAWN_W) return null;
+    if (y < GARDEN.LAWN_Y || y >= GARDEN.LAWN_Y + GARDEN.LAWN_H) return null;
+    return {
+      col: Math.floor((x - GARDEN.LAWN_X) / GARDEN.CELL),
+      row: Math.floor((y - GARDEN.LAWN_Y) / GARDEN.CELL),
+    };
+  }
+
+  /** Mirrors the canvas click handler (card select, then tile place). */
+  click(x, y) {
+    if (this.gameOver) return false;
+    if (y >= GARDEN.CARD_Y && y <= GARDEN.CARD_Y + GARDEN.CARD_H) {
+      const index = Math.floor((x - GARDEN.LAWN_X) / (GARDEN.CARD_W + GARDEN.CARD_GAP));
+      if (index >= 0 && index < PLANTS.length) {
+        const offset = x - GARDEN.LAWN_X - index * (GARDEN.CARD_W + GARDEN.CARD_GAP);
+        if (offset >= 0 && offset <= GARDEN.CARD_W) {
+          this.selected = index;
+          return true;
+        }
+      }
+      return false;
+    }
+    const cell = this.cellAt(x, y);
+    if (cell) return this.place(cell.row, cell.col);
+    return false;
+  }
+
+  place(row, col) {
+    if (this.gameOver) return false;
+    const plant = PLANTS[this.selected];
+    if (!plant) return false;
+    if (this.sun < plant.cost) return false;
+    if (this.plants.some((item) => item.row === row && item.col === col)) return false;
+    this.sun -= plant.cost;
+    this.plants.push({
+      type: plant.id, row, col, hp: plant.hp, maxHp: plant.hp,
+      timer: plant.id === 'sunflower' ? RULES.SUNFLOWER_FIRST : 0, flash: 0,
+    });
+    this.plantsPlaced += 1;
+    this.score += RULES.PLACE_SCORE;
+    return true;
+  }
+
+  addEffect(x, y, text, color) {
+    if (this.effects.length > 24) this.effects.shift();
+    this.effects.push({ x, y, text, color, life: 0.9 });
+  }
+
+  /** Advance the simulation by dt seconds. Frozen after game over (effects only). */
+  tick(dt) {
+    if (!(dt > 0)) return this;
+    this.time += dt;
+    if (this.gameOver) {
+      this.updateEffects(dt);
+      return this;
+    }
+    this.updatePlants(dt);
+    this.updatePeas(dt);
+    this.updateEnemies(dt);
+    this.updateSpawner(dt);
+    this.updateEffects(dt);
+    return this;
+  }
+
+  /** Fixed-step runner: integer ticks of GARDEN.FIXED_DT. */
+  step(ticks = 1) {
+    for (let i = 0; i < ticks; i += 1) this.tick(GARDEN.FIXED_DT);
+    return this;
+  }
+
+  updatePlants(dt) {
+    for (const p of this.plants) {
+      p.flash = Math.max(0, p.flash - dt);
+      const center = cellCenter(p.row, p.col);
+      if (p.type === 'sunflower') {
+        p.timer -= dt;
+        if (p.timer <= 0) {
+          p.timer = RULES.SUNFLOWER_PERIOD;
+          this.sun += RULES.SUNFLOWER_YIELD;
+          p.flash = 0.3;
+          this.addEffect(center.x, center.y - 28, '+25', '#ffe066');
+        }
+      } else if (p.type === 'peashooter') {
+        p.timer -= dt;
+        if (p.timer <= 0) {
+          const target = this.enemies.some(
+            (e) => e.row === p.row && e.hp > 0 && e.x > center.x - RULES.PEA_TARGET_BEHIND,
+          );
+          if (target) {
+            p.timer = RULES.PEA_SHOOT_PERIOD;
+            this.peas.push({
+              row: p.row, x: center.x + RULES.PEA_OFFSET_X, y: center.y + RULES.PEA_OFFSET_Y,
+              damage: RULES.PEA_DAMAGE,
+            });
+          } else {
+            p.timer = 0;
+          }
+        }
+      }
+    }
+    this.plants = this.plants.filter((p) => p.hp > 0);
+  }
+
+  updatePeas(dt) {
+    const remaining = [];
+    for (const pea of this.peas) {
+      pea.x += RULES.PEA_SPEED * dt;
+      if (pea.x > GARDEN.LAWN_X + GARDEN.LAWN_W + RULES.PEA_MARGIN) continue;
+      let hit = null;
+      for (const enemy of this.enemies) {
+        if (enemy.row !== pea.row || enemy.hp <= 0) continue;
+        if (Math.abs(enemy.x - pea.x) <= RULES.PEA_HALF_WIDTH) { hit = enemy; break; }
+      }
+      if (hit) {
+        hit.hp -= pea.damage;
+        hit.flash = 0.2;
+        continue;
+      }
+      remaining.push(pea);
+    }
+    this.peas = remaining;
+  }
+
+  updateEnemies(dt) {
+    for (const enemy of this.enemies) {
+      enemy.flash = Math.max(0, enemy.flash - dt);
+      let blocker = null;
+      for (const p of this.plants) {
+        if (p.row !== enemy.row) continue;
+        const center = cellCenter(p.row, p.col);
+        if (Math.abs(center.x - enemy.x) <= RULES.ENEMY_BLOCK_RANGE) { blocker = p; break; }
+      }
+      if (blocker) {
+        enemy.eating = true;
+        blocker.hp -= ZOMBIES[enemy.type].dps * dt;
+      } else {
+        enemy.eating = false;
+        enemy.x -= ZOMBIES[enemy.type].speed * dt;
+      }
+    }
+
+    const survivors = [];
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0) {
+        this.kills += 1;
+        this.score += RULES.KILL_SCORE;
+        this.wave = Math.floor(this.kills / RULES.WAVE_SIZE);
+        this.addEffect(enemy.x, cellCenter(enemy.row, 0).y - 24, '+20', '#d7f5c4');
+        const threshold = this.level * RULES.LEVEL_SIZE;
+        if (this.kills >= threshold) {
+          this.level += 1;
+          this.addEffect(GARDEN.DESIGN_W / 2, GARDEN.HUD_H + 40, 'LEVEL ' + this.level, '#ffe066');
+        }
+        continue;
+      }
+      if (enemy.x < GARDEN.LAWN_X + RULES.ENEMY_LEAK_X) {
+        this.endGame();
+        survivors.push(enemy);
+        continue;
+      }
+      survivors.push(enemy);
+    }
+    this.enemies = survivors;
+  }
+
+  updateSpawner(dt) {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = Math.max(
+        RULES.SPAWN_MIN,
+        RULES.SPAWN_BASE - this.level * RULES.SPAWN_LEVEL_STEP,
+      );
+      this.spawnZombie();
+    }
+    this.skyTimer -= dt;
+    if (this.skyTimer <= 0) {
+      this.skyTimer = RULES.SKY_TIMER;
+      this.sun += RULES.SUNFLOWER_YIELD;
+      this.addEffect(GARDEN.LAWN_X + 40, GARDEN.LAWN_Y + 20, 'sun +25', '#ffe066');
+    }
+  }
+
+  spawnZombie() {
+    const row = this.rng.range(0, GARDEN.ROWS - 1);
+    const chance = Math.min(
+      RULES.CONE_MAX_CHANCE,
+      RULES.CONE_BASE_CHANCE + this.level * RULES.CONE_LEVEL_CHANCE,
+    );
+    const type = this.rng.next() < chance ? 'cone' : 'walker';
+    const stats = ZOMBIES[type];
+    this.enemies.push({
+      type, row,
+      x: GARDEN.LAWN_X + GARDEN.LAWN_W + RULES.SPAWN_RIGHT_OFFSET,
+      hp: stats.hp, maxHp: stats.hp,
+      eating: false, flash: 0,
+    });
+  }
+
+  updateEffects(dt) {
+    const alive = [];
+    for (const effect of this.effects) {
+      effect.life -= dt;
+      effect.y -= 18 * dt;
+      if (effect.life > 0) alive.push(effect);
+    }
+    this.effects = alive;
+  }
+
+  endGame() {
+    if (this.gameOver) return;
+    this.gameOver = true;
+    this.state = 'gameover';
+    this.bestScore = Math.max(this.bestScore, this.score);
+    this.highScore = Math.max(this.highScore, this.score);
+  }
+
+  /** Flat scalar state for the browser test interface and replay checkpoints. */
+  observe() {
+    return {
+      level: this.level,
+      gameOver: this.gameOver,
+      phase: this.state,
+      plants: this.plants.length,
+      plantsPlaced: this.plantsPlaced,
+      enemies: this.enemies.length,
+      peas: this.peas.length,
+      sun: this.sun,
+      score: this.score,
+      wave: this.wave,
+      kills: this.kills,
+      selected: this.selected,
+      time: Math.round(this.time * 100) / 100,
+    };
+  }
+
+  snapshot() {
+    return clone({
+      seed: this.seed, rngState: this.rng.state, state: this.state, level: this.level,
+      sun: this.sun, score: this.score, wave: this.wave, kills: this.kills, time: this.time,
+      selected: this.selected, plantsPlaced: this.plantsPlaced, gameOver: this.gameOver,
+      plants: this.plants, enemies: this.enemies, peas: this.peas, effects: this.effects,
+      spawnTimer: this.spawnTimer, skyTimer: this.skyTimer,
+      bestScore: this.bestScore, highScore: this.highScore,
+    });
+  }
+
+  restore(snapshot) {
+    const s = clone(snapshot);
+    this.seed = s.seed; this.rng.seed = s.seed; this.rng.state = s.rngState;
+    this.state = s.state; this.level = s.level; this.sun = s.sun; this.score = s.score;
+    this.wave = s.wave; this.kills = s.kills; this.time = s.time; this.selected = s.selected;
+    this.plantsPlaced = s.plantsPlaced; this.gameOver = s.gameOver;
+    this.plants = s.plants; this.enemies = s.enemies; this.peas = s.peas; this.effects = s.effects;
+    this.spawnTimer = s.spawnTimer; this.skyTimer = s.skyTimer;
+    this.bestScore = s.bestScore; this.highScore = s.highScore;
+    return this;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Browser shell: rendering, input, optional fixed timestep
+// ─────────────────────────────────────────────────────────────
+export default class GardenDefense extends GardenCore {
     constructor() {
-        this.canvas = setupCanvas('gameCanvas', DESIGN_W, DESIGN_H);
+        super(GARDEN.SEED);
+        this.canvas = setupCanvas('gameCanvas', GARDEN.DESIGN_W, GARDEN.DESIGN_H);
         this.ctx = this.canvas.getContext('2d');
         this.input = new InputManager(this.canvas);
-        this.rng = new SeededRandom(GAME_SEED);
         this.audio = typeof SoundManager === 'function' ? new SoundManager() : null;
+        this.fixedStep = typeof location !== 'undefined' &&
+            new URLSearchParams(location.search).get('fixed') === '1';
+        this.accumulator = 0;
 
         this.pendingClicks = [];
         this._onMouseDown = (event) => {
@@ -79,7 +441,6 @@ export default class GardenDefense {
         };
         this.canvas.addEventListener('mousedown', this._onMouseDown);
 
-        this.state = 'playing';
         this.bestScore = 0;
         this.highScore = 0;
         this.resetGame();
@@ -92,23 +453,10 @@ export default class GardenDefense {
     }
 
     resetGame() {
-        this.state = 'playing';
-        this.level = 1;
-        this.sun = START_SUN;
-        this.score = 0;
-        this.wave = 0;
-        this.kills = 0;
-        this.time = 0;
-        this.selected = 0;
-        this.plantsPlaced = 0;
-        this.gameOver = false;
-        this.plants = [];
-        this.enemies = [];
-        this.peas = [];
-        this.effects = [];
-        this.spawnTimer = 8;
-        this.skyTimer = 6;
-        this.rng.reset();
+        super.reset(GARDEN.SEED);
+        this.bestScore = this.bestScore ?? 0;
+        this.highScore = this.highScore ?? 0;
+        this.accumulator = 0;
     }
 
     start() {
@@ -122,24 +470,32 @@ export default class GardenDefense {
         this.input.destroy();
     }
 
-    // ── Simulation ───────────────────────────────────────────
+    // ── Input and frame scheduling ──────────────────────────
 
     update(dt) {
-        this.time += dt;
         this.drainClicks();
         if (this.input.justPressed('Space')) {
             if (this.gameOver) this.resetGame();
             else this.ensureAudio();
         }
-        if (this.gameOver) {
-            this.updateEffects(dt);
-            return;
+        const wasOver = this.gameOver;
+        const peasBefore = this.peas.length;
+        if (this.fixedStep) {
+            // Opt-in fixed timestep: wall-clock frames only accumulate; the
+            // simulation always advances in GARDEN.FIXED_DT ticks.
+            this.accumulator += Math.min(Math.max(0, dt), 0.25);
+            let steps = 0;
+            while (this.accumulator >= GARDEN.FIXED_DT && steps < 8) {
+                this.tick(GARDEN.FIXED_DT);
+                this.accumulator -= GARDEN.FIXED_DT;
+                steps += 1;
+            }
+            if (steps === 8) this.accumulator = 0;
+        } else {
+            this.tick(dt);
         }
-        this.updatePlants(dt);
-        this.updatePeas(dt);
-        this.updateEnemies(dt);
-        this.updateSpawner(dt);
-        this.updateEffects(dt);
+        if (this.peas.length > peasBefore) this.beep(880, 0.04);
+        if (!wasOver && this.gameOver) this.beep(160, 0.3);
     }
 
     drainClicks() {
@@ -151,200 +507,17 @@ export default class GardenDefense {
 
     handleClick(x, y) {
         this.ensureAudio();
-        if (this.gameOver) return;
-        if (y >= CARD_Y && y <= CARD_Y + CARD_H) {
-            const index = Math.floor((x - LAWN_X) / (CARD_W + CARD_GAP));
-            if (index >= 0 && index < PLANTS.length) {
-                const offset = x - LAWN_X - index * (CARD_W + CARD_GAP);
-                if (offset >= 0 && offset <= CARD_W) {
-                    this.selected = index;
-                    this.beep(520, 0.05);
-                }
-            }
-            return;
-        }
-        const cell = this.cellAt(x, y);
-        if (cell) this.tryPlace(cell.row, cell.col);
-    }
-
-    cellAt(x, y) {
-        if (x < LAWN_X || x >= LAWN_X + LAWN_W) return null;
-        if (y < LAWN_Y || y >= LAWN_Y + LAWN_H) return null;
-        return {
-            col: Math.floor((x - LAWN_X) / CELL),
-            row: Math.floor((y - LAWN_Y) / CELL),
-        };
-    }
-
-    tryPlace(row, col) {
-        const plant = PLANTS[this.selected];
-        if (!plant) return;
-        const spot = cellCenter(row, col);
-        if (this.sun < plant.cost) {
-            this.addEffect(spot.x, spot.y, 'Need sun', '#ffb4a2');
+        const before = this.selected;
+        const ok = this.click(x, y);
+        if (this.selected !== before) {
+            this.beep(520, 0.05);
+        } else if (ok) {
+            this.beep(660, 0.06);
+        } else if (this.gameOver || this.sun < (PLANTS[this.selected]?.cost ?? 0)) {
             this.beep(180, 0.08);
-            return;
         }
-        if (this.plants.some((item) => item.row === row && item.col === col)) {
-            this.beep(180, 0.06);
-            return;
-        }
-        this.sun -= plant.cost;
-        this.plants.push({
-            type: plant.id, row, col, hp: plant.hp, maxHp: plant.hp,
-            timer: plant.id === 'sunflower' ? 5 : 0, flash: 0,
-        });
-        this.plantsPlaced += 1;
-        this.score += 5;
-        this.beep(660, 0.06);
+        return ok;
     }
-
-    updatePlants(dt) {
-        for (const p of this.plants) {
-            p.flash = Math.max(0, p.flash - dt);
-            const center = cellCenter(p.row, p.col);
-            if (p.type === 'sunflower') {
-                p.timer -= dt;
-                if (p.timer <= 0) {
-                    p.timer = 9;
-                    this.sun += 25;
-                    p.flash = 0.3;
-                    this.addEffect(center.x, center.y - 28, '+25', '#ffe066');
-                }
-            } else if (p.type === 'peashooter') {
-                p.timer -= dt;
-                if (p.timer <= 0) {
-                    const target = this.enemies.some((e) => e.row === p.row && e.x > center.x - 12);
-                    if (target) {
-                        p.timer = 1.5;
-                        this.peas.push({ row: p.row, x: center.x + 26, y: center.y - 10, damage: 20 });
-                        this.beep(880, 0.04);
-                    } else {
-                        p.timer = 0;
-                    }
-                }
-            }
-        }
-        this.plants = this.plants.filter((p) => {
-            if (p.hp > 0) return true;
-            const center = cellCenter(p.row, p.col);
-            this.addEffect(center.x, center.y, 'eaten', '#ff9d8a');
-            return false;
-        });
-    }
-
-    updatePeas(dt) {
-        const remaining = [];
-        for (const pea of this.peas) {
-            pea.x += 340 * dt;
-            if (pea.x > LAWN_X + LAWN_W + 60) continue;
-            let hit = null;
-            for (const enemy of this.enemies) {
-                if (enemy.row !== pea.row) continue;
-                if (Math.abs(enemy.x - pea.x) <= 24) { hit = enemy; break; }
-            }
-            if (hit) {
-                hit.hp -= pea.damage;
-                hit.flash = 0.2;
-                continue;
-            }
-            remaining.push(pea);
-        }
-        this.peas = remaining;
-    }
-
-    updateEnemies(dt) {
-        for (const enemy of this.enemies) {
-            enemy.flash = Math.max(0, enemy.flash - dt);
-            let blocker = null;
-            for (const p of this.plants) {
-                if (p.row !== enemy.row) continue;
-                const center = cellCenter(p.row, p.col);
-                if (Math.abs(center.x - enemy.x) <= 46) { blocker = p; break; }
-            }
-            if (blocker) {
-                enemy.eating = true;
-                blocker.hp -= ZOMBIES[enemy.type].dps * dt;
-            } else {
-                enemy.eating = false;
-                enemy.x -= ZOMBIES[enemy.type].speed * dt;
-            }
-        }
-
-        const survivors = [];
-        for (const enemy of this.enemies) {
-            if (enemy.hp <= 0) {
-                this.kills += 1;
-                this.score += 20;
-                this.wave = Math.floor(this.kills / 4);
-                this.addEffect(enemy.x, cellCenter(enemy.row, 0).y - 24, '+20', '#d7f5c4');
-                if (this.kills >= this.level * 5) {
-                    this.level += 1;
-                    this.addEffect(DESIGN_W / 2, HUD_H + 40, 'LEVEL ' + this.level, '#ffe066');
-                }
-                continue;
-            }
-            if (enemy.x < LAWN_X - 18) {
-                this.endGame();
-                survivors.push(enemy);
-                continue;
-            }
-            survivors.push(enemy);
-        }
-        this.enemies = survivors;
-    }
-
-    updateSpawner(dt) {
-        this.spawnTimer -= dt;
-        if (this.spawnTimer <= 0) {
-            this.spawnTimer = Math.max(3.5, 9 - this.level * 0.5);
-            this.spawnZombie();
-        }
-        this.skyTimer -= dt;
-        if (this.skyTimer <= 0) {
-            this.skyTimer = 12;
-            this.sun += 25;
-            this.addEffect(LAWN_X + 40, LAWN_Y + 20, 'sun +25', '#ffe066');
-        }
-    }
-
-    spawnZombie() {
-        const row = this.rng.range(0, ROWS - 1);
-        const type = this.rng.next() < Math.min(0.45, 0.12 + this.level * 0.08) ? 'cone' : 'walker';
-        const stats = ZOMBIES[type];
-        this.enemies.push({
-            type, row,
-            x: LAWN_X + LAWN_W + 34,
-            hp: stats.hp, maxHp: stats.hp,
-            eating: false, flash: 0,
-        });
-    }
-
-    updateEffects(dt) {
-        const alive = [];
-        for (const effect of this.effects) {
-            effect.life -= dt;
-            effect.y -= 18 * dt;
-            if (effect.life > 0) alive.push(effect);
-        }
-        this.effects = alive;
-    }
-
-    addEffect(x, y, text, color) {
-        if (this.effects.length > 24) this.effects.shift();
-        this.effects.push({ x, y, text, color, life: 0.9 });
-    }
-
-    endGame() {
-        if (this.gameOver) return;
-        this.gameOver = true;
-        this.state = 'gameover';
-        this.bestScore = Math.max(this.bestScore, this.score);
-        this.highScore = Math.max(this.highScore, this.score);
-        this.beep(160, 0.3);
-    }
-
-    // ── Audio ────────────────────────────────────────────────
 
     ensureAudio() {
         if (!this.audio || this.audio.isReady()) return;
@@ -355,7 +528,6 @@ export default class GardenDefense {
         if (!this.audio || !this.audio.isReady()) return;
         try { this.audio.beep(frequency, duration); } catch { /* ignore */ }
     }
-
     // ── Rendering ────────────────────────────────────────────
 
     render() {
@@ -622,6 +794,7 @@ export default class GardenDefense {
     }
 }
 
+const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
 let current = null;
 
 function startGame() {
@@ -634,25 +807,36 @@ function startGame() {
     return current;
 }
 
-window.__GAME_TEST__ = {
-    getState: () => current ? {
-        level: current.level,
-        gameOver: current.gameOver,
-        phase: current.state,
-        plants: current.plants.length,
-        plantsPlaced: current.plantsPlaced,
-        enemies: current.enemies.length,
-        peas: current.peas.length,
-        sun: current.sun,
-        score: current.score,
-        wave: current.wave,
-        kills: current.kills,
-        selected: current.selected,
-        time: Math.round(current.time * 100) / 100,
-    } : {
-        level: 0, gameOver: false, phase: 'boot', plants: 0, plantsPlaced: 0,
-        enemies: 0, peas: 0, sun: 0, score: 0, wave: 0, kills: 0, selected: 0, time: 0,
-    },
-};
+if (isBrowser) {
+    window.__GAME_TEST__ = {
+        getState: () => current ? {
+            level: current.level,
+            gameOver: current.gameOver,
+            phase: current.state,
+            plants: current.plants.length,
+            plantsPlaced: current.plantsPlaced,
+            enemies: current.enemies.length,
+            peas: current.peas.length,
+            sun: current.sun,
+            score: current.score,
+            wave: current.wave,
+            kills: current.kills,
+            selected: current.selected,
+            time: Math.round(current.time * 100) / 100,
+        } : {
+            level: 0, gameOver: false, phase: 'boot', plants: 0, plantsPlaced: 0,
+            enemies: 0, peas: 0, sun: 0, score: 0, wave: 0, kills: 0, selected: 0, time: 0,
+        },
+        fixedStep: () => Boolean(current && current.fixedStep),
+        // Deterministic stepping for replays/tests; no-op until a game exists.
+        step: (ticks = 1) => {
+            if (!current) return null;
+            current.step(ticks);
+            current.render();
+            return current.observe();
+        },
+    };
+    startGame();
+}
 
-startGame();
+export { GARDEN, PLANTS, ZOMBIES, RULES, GardenRandom, GardenCore, cellCenter, cardRect };

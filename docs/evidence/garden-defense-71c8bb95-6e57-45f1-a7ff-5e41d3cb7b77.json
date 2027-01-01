@@ -1,0 +1,1202 @@
+{
+  "schemaVersion": 1,
+  "runId": "71c8bb95-6e57-45f1-a7ff-5e41d3cb7b77",
+  "contractName": "Garden Defense: placement, economy, lanes and spawning",
+  "contractSha256": "4b047ee2b40922599f959fa289a62fb0d2e13bfb3fb1a1ad93bc849eb74f5926",
+  "gameSha256": "db927f46972a3a56b7a33858d7b88391c1990b7f8c24d8ae61f3c48f7a304eb1",
+  "seed": 20260101,
+  "startedAt": "2027-01-01T16:59:55.200Z",
+  "durationMs": 19954,
+  "status": "passed",
+  "scenarios": [
+    {
+      "id": "boot",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "canvas-size",
+            "minWidth": 900,
+            "minHeight": 800
+          },
+          "passed": true,
+          "detail": "visible canvas expected at least 900x800, observed 900x800 visible=true"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "level",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "level expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 150
+          },
+          "passed": true,
+          "detail": "sun expected 150, observed 150"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.43
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "select-card",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "selected"
+          },
+          "passed": true,
+          "detail": "selected must change, before=0 after=1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "selected",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "selected expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 150
+          },
+          "passed": true,
+          "detail": "sun expected 150, observed 150"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.31
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 333,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.37
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "wait",
+            "ms": 100
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.47
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "place-sunflower",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "plants"
+          },
+          "passed": true,
+          "detail": "plants must change, before=0 after=1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plants",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plants expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plantsPlaced",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plantsPlaced expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 100
+          },
+          "passed": true,
+          "detail": "sun expected 100, observed 100"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 5
+          },
+          "passed": true,
+          "detail": "score expected 5, observed 5"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 113,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "click",
+            "x": 450,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 100,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.35
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 100,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.55
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "place-peashooter",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "selected",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "selected expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plants",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plants expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plantsPlaced",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plantsPlaced expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 50
+          },
+          "passed": true,
+          "detail": "sun expected 50, observed 50"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.3
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 333,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "click",
+            "x": 162,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 50,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.35
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 50,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.57
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "reject-duplicate",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plants",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plants expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plantsPlaced",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plantsPlaced expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 100
+          },
+          "passed": true,
+          "detail": "sun expected 100, observed 100"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.29
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 113,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.31
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "click",
+            "x": 162,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.31
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "click",
+            "x": 162,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.31
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 100,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.51
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "reject-insufficient-sun",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plants",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plants expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plantsPlaced",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plantsPlaced expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 50
+          },
+          "passed": true,
+          "detail": "sun expected 50, observed 50"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.33
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 333,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.33
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "click",
+            "x": 162,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 50,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.37
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "click",
+            "x": 258,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 50,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.37
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 50,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 1,
+            "time": 0.57
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "sunflower-yield",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "plants",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "plants expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "sun",
+            "value": 125
+          },
+          "passed": true,
+          "detail": "sun expected 125, observed 125"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "click",
+            "x": 113,
+            "y": 805
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "click",
+            "x": 162,
+            "y": 480
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 0.32
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 2900
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 100,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 3.24
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "wait",
+            "ms": 2400
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 1,
+            "plantsPlaced": 1,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 125,
+            "score": 5,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 5.64
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "spawn-zombie",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "enemies"
+          },
+          "passed": true,
+          "detail": "enemies must change, before=0 after=1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "enemies",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "enemies expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 150,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 3.12
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 0,
+            "peas": 0,
+            "sun": 175,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 6.12
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 900,
+              "height": 800,
+              "visible": true
+            },
+            "level": 1,
+            "gameOver": false,
+            "phase": "playing",
+            "plants": 0,
+            "plantsPlaced": 0,
+            "enemies": 1,
+            "peas": 0,
+            "sun": 175,
+            "score": 0,
+            "wave": 0,
+            "kills": 0,
+            "selected": 0,
+            "time": 9.14
+          }
+        }
+      ],
+      "pageErrors": []
+    }
+  ]
+}
