@@ -8,7 +8,7 @@ import { gitCommit } from '@/lib/git';
 import fs from 'fs/promises';
 import path from 'path';
 import { redactSecrets, validateBaseUrl } from '@/lib/security/validation';
-import { providerDefaults, providerForBaseUrl } from '@/lib/provider';
+import { modelAllowedForProvider, providerDefaults, providerForBaseUrl } from '@/lib/provider';
 import { projectRequestGuard } from '@/lib/security/request';
 import { appendSessionDelta, restoreSessionWorkspace, withSessionLock } from '@/lib/session/session-module';
 
@@ -378,6 +378,12 @@ export async function POST(request: Request) {
     if (providerForBaseUrl(config.baseUrl) !== providerName) {
       return Response.json(
         { error: `Provider ${config.provider} cannot use ${config.baseUrl}` },
+        { status: 400 },
+      );
+    }
+    if (typeof config.model !== 'string' || !modelAllowedForProvider(providerName, config.model)) {
+      return Response.json(
+        { error: `Model ${config.model} is not valid for provider ${config.provider}` },
         { status: 400 },
       );
     }

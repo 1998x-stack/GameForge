@@ -159,6 +159,16 @@ describe('single-host durable scheduler', () => {
     expect(() => executeCommand(root, { ...cmd, template: '2048' })).toThrow('parameters changed');
     expect(readLoopSource(root)).toBe(original);
   });
+  it('rejects a model that does not belong to the resolved provider endpoint', () => {
+    const root = project();
+    expect(() => executeCommand(root, { action: 'develop', runId: null, goal: 'Improve controls',
+      apiKey: 'sk-test-only', model: 'iagent/standard', baseUrl: 'https://api.deepseek.com' }))
+      .toThrow('does not belong to provider deepseek');
+    expect(() => executeCommand(root, { action: 'develop', runId: null, goal: 'Improve controls',
+      apiKey: 'sk-test-only', model: 'deepseek-v4-pro', baseUrl: 'https://iagent.iauto.com/v1' }))
+      .toThrow('does not belong to provider iagent');
+    expect(loadLoopState(root)).toBeNull();
+  });
   it('rejects stale commands on either route and skips paid requests when isolation is missing', () => {
     const root = project();
     const env = process.env.AI_GAME_SANDBOX_MODE;

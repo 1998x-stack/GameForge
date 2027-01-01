@@ -362,6 +362,38 @@ describe('POST /api/chat', () => {
     expect(body.error).toContain('Unsupported provider');
   });
 
+  it('returns 400 when the model does not belong to the provider', async () => {
+    const mismatch = await ChatPost(chatRequest({
+      sessionId: VALID_UUID, message: 'hello',
+      config: { ...DEFAULT_CONFIG, provider: 'deepseek', model: 'iagent/standard' },
+    }));
+    expect(mismatch.status).toBe(400);
+    expect((await mismatch.json()).error).toContain('not valid for provider');
+
+    const reverse = await ChatPost(chatRequest({
+      sessionId: VALID_UUID, message: 'hello',
+      config: { ...DEFAULT_CONFIG, provider: 'iagent', model: 'deepseek-v4-pro', baseUrl: 'https://iagent.iauto.com/v1' },
+    }));
+    expect(reverse.status).toBe(400);
+    expect((await reverse.json()).error).toContain('not valid for provider');
+  });
+
+  it('returns 400 when the provider and endpoint disagree', async () => {
+    const wrongEndpoint = await ChatPost(chatRequest({
+      sessionId: VALID_UUID, message: 'hello',
+      config: { ...DEFAULT_CONFIG, provider: 'deepseek', baseUrl: 'https://iagent.iauto.com/v1' },
+    }));
+    expect(wrongEndpoint.status).toBe(400);
+    expect((await wrongEndpoint.json()).error).toContain('cannot use');
+
+    const wrongProvider = await ChatPost(chatRequest({
+      sessionId: VALID_UUID, message: 'hello',
+      config: { ...DEFAULT_CONFIG, provider: 'iagent', model: 'iagent/standard', baseUrl: 'https://api.deepseek.com' },
+    }));
+    expect(wrongProvider.status).toBe(400);
+    expect((await wrongProvider.json()).error).toContain('cannot use');
+  });
+
   it('returns 400 for missing provider', async () => {
     const res = await ChatPost(
       chatRequest({

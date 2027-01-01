@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Eye, EyeOff, Save, Settings as Gear } from 'lucide-react';
 import { CONFIG } from '@/lib/config';
-import { providerDefaults, providerForBaseUrl, providerLabel } from '@/lib/provider';
+import { modelAllowedForProvider, providerDefaults, providerForBaseUrl, providerLabel } from '@/lib/provider';
 import { useLanguage } from './Language';
 import styles from './SettingsModal.module.css';
 
@@ -35,7 +35,8 @@ export function loadSettings(): AppSettings {
   try {
     const stored = JSON.parse(localStorage.getItem(key) || '{}');
     const baseUrl = typeof stored?.baseUrl === 'string' && validBase(stored.baseUrl) ? stored.baseUrl : empty.baseUrl;
-    const provider = providerLabel(providerForBaseUrl(baseUrl));
+    const providerKey = providerForBaseUrl(baseUrl);
+    const provider = providerLabel(providerKey);
     // Never reuse another provider's credentials when upgrading a saved configuration.
     if (stored?.provider && stored.provider !== provider) return empty;
     const defaults = providerDefaults(provider);
@@ -44,7 +45,7 @@ export function loadSettings(): AppSettings {
       provider,
       apiKey: typeof auth?.apiKey === 'string' ? auth.apiKey : '',
       githubToken: typeof auth?.githubToken === 'string' ? auth.githubToken : '',
-      model: typeof stored?.model === 'string' && modelName.test(stored.model) ? stored.model : defaults.defaultModel,
+      model: typeof stored?.model === 'string' && modelAllowedForProvider(providerKey, stored.model) ? stored.model : defaults.defaultModel,
       baseUrl,
     };
   } catch { return empty; }
@@ -104,6 +105,10 @@ export default function SettingsModal({ open, initial, onClose, onSave }: Props)
     if (provider === 'iagent' && !next.model.includes('/')) {
       return setError(t('iAgent model IDs use the instance/model format, for example iagent/standard.',
         'iAgent 模型名称需使用 实例/模型 格式，例如 iagent/standard。'));
+    }
+    if (provider !== 'iagent' && next.model.includes('/')) {
+      return setError(t('DeepSeek model IDs do not contain a slash. Use the iAgent endpoint for iagent/* models.',
+        'DeepSeek 模型名称不含斜线；iagent/* 模型请使用 iAgent 接口地址。'));
     }
     try {
       const { apiKey, githubToken, ...preferences } = next;

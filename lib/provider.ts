@@ -2,6 +2,8 @@ import { CONFIG } from '@/lib/config';
 
 export type ProviderName = 'deepseek' | 'iagent';
 
+const MODEL_ID = /^[a-zA-Z0-9._/-]{1,100}$/;
+
 /** Extra request fields a provider needs. iAgent serves vLLM reasoning models:
  * without `thinking: false` the reasoning trace consumes the whole completion
  * budget and the response comes back with empty content. */
@@ -23,6 +25,21 @@ export function providerDefaults(provider: string) {
   return provider.toLowerCase() === 'iagent'
     ? CONFIG.providers.iagent
     : CONFIG.providers.deepseek;
+}
+
+/** Model ids are provider-scoped: iAgent uses `instance/model`, DeepSeek has no slash. */
+export function modelAllowedForProvider(provider: string, model: string): boolean {
+  if (!MODEL_ID.test(model)) return false;
+  return provider.toLowerCase() === 'iagent'
+    ? model.includes('/')
+    : !model.includes('/');
+}
+
+/** The provider a model id belongs to, for requests that omit an endpoint. */
+export function providerForModel(model: string): ProviderName | undefined {
+  if (!MODEL_ID.test(model)) return undefined;
+  if (/^iagent\//i.test(model)) return 'iagent';
+  return model.includes('/') ? undefined : 'deepseek';
 }
 
 export function providerLabel(provider: string) {

@@ -27,7 +27,7 @@ node --experimental-strip-types "$runner" --template snake --model deepseek-v4-p
 node --experimental-strip-types "$runner" --design .gameforge/briefs/game.design.json --source .gameforge/briefs/game.js
 ```
 
-模型示例中的 ID 和文件均按任务替换。真实开发通过 DEEPSEEK_API_KEY 环境变量授权，只发给项目默认 DeepSeek 端点。无需打印、粘贴或持久化密钥。把每次的新文件放入独立的 .gameforge/briefs 子目录，避免覆盖旧任务。使用 `--design` 代替 `--template` 并省略 `--source` 可从空白代码开始模型开发。
+模型示例中的 ID 和文件均按任务替换。真实开发通过环境变量授权：`--model deepseek-*` 使用 DEEPSEEK_API_KEY 并发送到 DeepSeek 默认端点；`--model iagent/*` 使用 IAUTO_API_KEY（可用 IAUTO_BASE_URL 覆盖默认的 https://iagent.iauto.com/v1）。无需打印、粘贴或持久化密钥。把每次的新文件放入独立的 .gameforge/briefs 子目录，避免覆盖旧任务。使用 `--design` 代替 `--template` 并省略 `--source` 可从空白代码开始模型开发。
 
 模型输出和自带源码优先使用 AI_GAME_SANDBOX_IMAGE 指向的本地不可变 Docker 镜像。具体命令见指南。仅在可信开发环境且用户允许本机执行时加 `--allow-local-browser`。保留生产隔离要求。模板与模拟服务默认使用开发版 Chromium。
 

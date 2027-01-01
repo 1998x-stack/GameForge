@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '@/lib/config';
 import {
-  providerDefaults, providerForBaseUrl, providerLabel, providerRequestExtras, withProviderExtras,
+  modelAllowedForProvider, providerDefaults, providerForBaseUrl, providerForModel,
+  providerLabel, providerRequestExtras, withProviderExtras,
 } from '@/lib/provider';
 
 const create = vi.fn();
@@ -28,6 +29,17 @@ describe('provider defaults and request extras', () => {
     expect(providerLabel('deepseek')).toBe('DeepSeek');
     // Unknown names fall back to the DeepSeek defaults instead of throwing.
     expect(providerDefaults('unknown')).toEqual(CONFIG.providers.deepseek);
+  });
+
+  it('keeps model ids scoped to their provider', () => {
+    expect(providerForModel('iagent/standard')).toBe('iagent');
+    expect(providerForModel('deepseek-v4-pro')).toBe('deepseek');
+    expect(providerForModel('other/model')).toBeUndefined();
+    expect(providerForModel('not a model')).toBeUndefined();
+    expect(modelAllowedForProvider('iagent', 'iagent/standard')).toBe(true);
+    expect(modelAllowedForProvider('iagent', 'deepseek-v4-pro')).toBe(false);
+    expect(modelAllowedForProvider('deepseek', 'deepseek-v4-pro')).toBe(true);
+    expect(modelAllowedForProvider('deepseek', 'iagent/standard')).toBe(false);
   });
 
   it('disables model thinking for iAgent only', () => {
@@ -81,6 +93,25 @@ describe('forge loop driver requests', () => {
     const body = create.mock.calls[0][0] as Record<string, unknown>;
     expect(body).not.toHaveProperty('chat_template_kwargs');
     expect(body.max_tokens).toBe(4500);
+  });
+
+  it('redacts credentials from provider error details', async () => {
+    const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
+    const secret = 'sk-review-secret-value';
+    create.mockRejectedValueOnce(Object.assign(new Error('rejected key ' + secret), { status: 401 }));
+    const driver = createProductionLoopDriver('/tmp/unused', {
+      provider: 'deepseek', model: 'deepseek-v4-pro', apiKey: secret,
+    });
+    let message = '';
+    try {
+      await driver.generate({
+        goal: 'Rename the menu and keep controls intact', design: 'design', current: '', failure: '',
+        attempt: 1, remainingTokens: 20000,
+      });
+    } catch (error) { message = (error as Error).message; }
+    expect(message).toContain('HTTP 401');
+    expect(message).toContain('[REDACTED]');
+    expect(message).not.toContain(secret);
   });
 
   it('refuses to spend a call when the remaining token budget cannot hold a source file', async () => {

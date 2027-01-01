@@ -1,6 +1,6 @@
 import { CONFIG } from '@/lib/config';
 import { validateBaseUrl } from '@/lib/security/validation';
-import { providerForBaseUrl } from '@/lib/provider';
+import { modelAllowedForProvider, providerDefaults, providerForBaseUrl, providerForModel } from '@/lib/provider';
 import { imageReference, sandboxMode } from '@/lib/sandbox/runner';
 import { isStarter, prepareStarter } from '@/lib/workspace/starter';
 import { isTerminal, loadLoopState, readLoopSource, sha256 } from './state';
@@ -78,10 +78,19 @@ export function executeCommand(root: string, input: unknown, decisionsOnly = fal
           (baseUrl !== undefined && typeof baseUrl !== 'string')) {
         throw new CommandError('Configure a supported model provider in Settings.', 400);
       }
+      // The provider is implied by the (allow-listed) endpoint host. When the
+      // endpoint is omitted, the model id decides which provider default to use.
+      const inferred = providerForModel(model);
+      const fallbackBaseUrl = inferred
+        ? providerDefaults(inferred).defaultBaseUrl
+        : CONFIG.providers.deepseek.defaultBaseUrl;
       const resolvedBaseUrl = validateBaseUrl(
-        baseUrl || CONFIG.providers.deepseek.defaultBaseUrl, CONFIG.providers.allowedBaseHosts);
-      // The provider is implied by the (allow-listed) endpoint host.
+        baseUrl || fallbackBaseUrl, CONFIG.providers.allowedBaseHosts);
       const provider = providerForBaseUrl(resolvedBaseUrl);
+      if (!modelAllowedForProvider(provider, model)) {
+        throw new CommandError(
+          `Model ${model} does not belong to provider ${provider}.`, 400);
+      }
       config = { provider, apiKey, model, baseUrl: resolvedBaseUrl };
     }
     const id = launchRun(root, { mode: action, goal: typeof goal === 'string' ? goal : undefined, config });
