@@ -24,6 +24,8 @@ Three places handle this:
 2. `sendMessage()` captures it from the API response via `(responseMessage as unknown as Record<string, unknown>).reasoning_content`
 3. `toOpenAIMessages()` emits it back in assistant messages via spread `...(msg.reasoning_content ? { reasoning_content: msg.reasoning_content } : {})`
 
+iAgent's gateway returns the same trace under `reasoning` instead of `reasoning_content`; `lib/agent/deepseek.ts` normalizes either field into `AgentMessage.reasoning_content` and echoes it back. Echoing `reasoning_content` to other OpenAI-compatible gateways must be verified with a live two-turn tool call — do not assume the vLLM gateway accepts it.
+
 If adding a new LLM provider, ensure reasoning/thinking content is preserved across turns.
 
 #### Provider Validation Ordering
@@ -35,6 +37,18 @@ ALLOWED_PROVIDERS.has(config.provider.toLowerCase())
 // ❌ Wrong — validates original casing, then lowercases for factory call
 ALLOWED_PROVIDERS.has(config.provider)  // 'DeepSeek' ≠ 'deepseek'
 ```
+
+#### Provider Settings Live in `lib/provider.ts`
+DeepSeek and the iAgent gateway are both implemented providers. Default base URL, default model, label, host→provider inference and per-provider request fields belong in `lib/provider.ts` (`providerDefaults`, `providerLabel`, `providerForBaseUrl`, `providerForModel`, `withProviderExtras`). Do not hardcode a provider name, model or endpoint in a route, component or tool — read it from there so a third provider cannot silently regress one call site.
+
+#### iAgent Needs `chat_template_kwargs.thinking = false`
+iAgent (`https://iagent.iauto.com/v1`, OpenAI-compatible) serves vLLM reasoning models. Without `chat_template_kwargs: { thinking: false }`, the reasoning trace consumes the whole completion budget and the response comes back with empty `content`. `providerRequestExtras('iagent')` adds it; `withProviderExtras()` is what every chat/forge/tool request path must go through. DeepSeek must receive no such field.
+
+#### Model IDs and Endpoints Are Provider-Scoped
+Allowed hosts are `api.deepseek.com` and `iagent.iauto.com` (`CONFIG.providers.allowedBaseHosts`, exact `parsed.host` match in `validateBaseUrl`). Model IDs follow the provider: iAgent IDs contain a slash (`iagent/standard`), DeepSeek IDs do not (`deepseek-v4-pro`). `modelAllowedForProvider(provider, model)` enforces this in `/api/chat`, `lib/agent-loop/commands.ts` and `SettingsModal`. When `baseUrl` is omitted, `commands.ts` picks the provider default from `providerForModel(model)`; if an explicit endpoint and the model disagree the request is rejected with HTTP 400 instead of sending one provider's key to the other's host.
+
+#### Forge `max_tokens` Fits the Remaining Budget
+`lib/agent-loop/adapter.ts` no longer hardcodes 4500 output tokens: it estimates the prompt (ASCII at ~3 chars/token, non-ASCII at 1 char/token) and shrinks the injected GDD/source context until the prompt plus a usable completion fits `remainingTokens`. If the remaining budget cannot hold 600 completion tokens it throws before calling the provider. Keep the estimator conservative: an underestimated prompt can make real usage exceed the run budget and make `engine.ts` discard a paid response.
 
 ### Security Gotchas
 
@@ -93,6 +107,9 @@ Assets are embedded as base64 data URIs in `window.__ASSETS__`. Large assets (>1
 
 #### Local verification
 Use Node.js 22.13+ and install Chromium with `npx playwright install chromium`. Run `npm run test:all` for isolated verification in a temporary checkout. With the local Docker worker pinned by digest, `npm run test:all -- --require-docker` also exercises production approval and two-worker takeover. See [the local test record](docs/local-delivery.md).
+
+#### `.gameforge/forge.sqlite` Is Fixed to the Repo CWD
+`store()` in `lib/agent-loop/job-store.ts` hardcodes `path.join(process.cwd(), '.gameforge', 'forge.sqlite')`. `AI_GAME_DURABLE_ROOT` only moves the sandbox dispatch queue (`lib/sandbox/runner.ts`); the quality run queue still writes the repo-local database. Scripts such as `workspace/reference-games/garden-defense/tools/verify.mjs` therefore mutate `.gameforge/` in the checkout — check `git status` after running them, and use a temporary directory when reviewing or reproducing without touching the working tree.
 
 #### Development CSS updates
 The Next 14.2.35 CSS loader can remove a detached stylesheet twice in either the load or error handler. The client-only development rule in `next.config.js` replaces that one bundled HMR helper with the pinned upstream runtime. The production extractor and server modules stay unchanged. Recheck the exact helper path and run `npm run test:hmr` when upgrading Next or webpack. The test edits CSS inside its own temporary studio and checks both the unsaved source and 3D scene.
@@ -288,10 +305,10 @@ if (!urlSessionId || urlSessionId !== sessionId) return; // skip if IDs don't ma
 ### Adding New Features
 
 #### New LLM Provider
-1. Implement `AgentSession` interface (see `lib/agent/deepseek.ts` for reference)
-2. Register in `factory.ts` switch
-3. Add provider option to `SettingsModal.tsx`
-4. Add normalization in `chat/route.ts`
+1. Add defaults, label and request extras in `lib/provider.ts` and `CONFIG.providers` (allow-list + `allowedBaseHosts`)
+2. Implement `AgentSession` or reuse `DeepSeekAgent` (see `lib/agent/deepseek.ts` for reference), and add the provider to `factory.ts`
+3. Let `SettingsModal.tsx` derive the provider from the endpoint host; put any model-id rule in `provider.ts` so `/api/chat` and `lib/agent-loop/commands.ts` enforce it too
+4. Send every request through `withProviderExtras()`; update `lib/config.ts` (`allowedBaseHosts`) and the `DEEPSEEK_API_KEY`/`IAUTO_API_KEY` mapping in `.agents/skills/gameforge-e2e/scripts/run.mjs`
 
 #### New Game Template
 1. Add `game.js` to `workspace/templates/{name}/`
