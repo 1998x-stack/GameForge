@@ -3,7 +3,7 @@
 ## Core Concepts
 
 ### Agent
-An LLM-powered assistant with tool access (15 tools). The agent receives a system prompt built from workspace scaffold docs, then iterates in a function-calling loop to generate or modify game code. Currently only DeepSeek provider is supported via OpenAI-compatible SDK. Maximum 10 iterations per request.
+An LLM-powered assistant with tool access (17 tools). The agent receives a system prompt built from workspace scaffold docs, then iterates in a function-calling loop to generate or modify game code. Two providers are supported through the OpenAI-compatible SDK: DeepSeek (`api.deepseek.com`) and the internal iAgent gateway (`iagent.iauto.com`, model ids contain a slash, e.g. `iagent/standard`, with `chat_template_kwargs.thinking=false`). Provider rules live in `lib/provider.ts`. Maximum 10 iterations per request.
 
 ### Workspace (Workspace)
 A per-session isolated directory at `user_space/{sessionId}/` containing:
@@ -35,7 +35,7 @@ Takes `scripts/*.js` + `assets/*` → produces a single self-contained HTML file
 An ephemeral chat session identified by a UUID. Each session has its own workspace. Sessions persist via JSONL files on disk (survive server restart) and an in-memory Map for active agents. Session agents maintain message history for conversation continuity.
 
 ### Tool Call (Tool Call)
-The agent's mechanism for interacting with the workspace. Fifteen tools available:
+The agent's mechanism for interacting with the workspace. Seventeen tools available:
 
 **File operations**: `read_file` (default 2000-line limit), `write_file` (overwrite-protected), `edit_file` (unique-match enforcement), `list_directory` (deterministic format), `grep_file` (ripgrep with JS fallback)
 **Build**: `build_game` — triggers the build pipeline
@@ -43,6 +43,7 @@ The agent's mechanism for interacting with the workspace. Fifteen tools availabl
 **Planning**: `write_todo` — writes task list as markdown checklist from JSON array
 **Error**: `set_error` — reports unrecoverable errors
 **Delegation**: `delegate_subagent` — offloads low-signal-to-noise research tasks to subagents (max 3 concurrent)
+**Design**: `game_design` — list templates, inspect/compile `game.design.json` into executable acceptance; `game_loop` — durable bounded development/repair runs (start/advance/status; never approves or publishes)
 **Git**: `git_log`, `git_diff`, `git_status` — inspect development history (auto-committed on every successful build)
 **GitHub**: `github_push` — create repo, push game, enable GitHub Pages, return live URL (requires GitHub PAT in Settings)
 ### Game Runtime Test (Game Runtime)
@@ -79,5 +80,5 @@ Sessions persist across server restarts via JSONL files on disk (`user_space/{se
 - **OS-level isolation**: Current path validation is string-based, not kernel-level. Containerization needed for production multi-tenancy.
 - **Full GitHub OAuth**: Sharing uses PAT-based auth (BYO-token pattern). Full OAuth with "Login with GitHub" deferred.
 - **MCP integration**: Image/music generation via MCP tools deferred.
-- **Provider expansion**: Only DeepSeek implemented. Claude/OpenAI factory branches are stubs.
+- **Provider expansion**: DeepSeek and the iAgent gateway are implemented. Other vendors are not factory branches and are rejected by the allow-list.
 - **History compaction**: Full conversation history is loaded on session restore with no truncation. Long sessions may exceed model context windows.

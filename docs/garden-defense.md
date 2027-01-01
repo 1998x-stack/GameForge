@@ -78,14 +78,17 @@ Last accepted run:
 - No scenario drives a full wave: the contract covers boot and one placement.
   Zombie spawning, projectile collisions, lane contact and the game-over overlay
   are implemented but not asserted.
-- `SoundManager` is constructed but never initialised, so audio paths are
-  untested (and `AudioContext` is usually suspended without a user gesture).
+- `SoundManager` is constructed and `ensureAudio()` calls `audio.init()` on the
+  first click/space, but audio output itself is not asserted (and `AudioContext`
+  is usually suspended without a user gesture).
 - The touch layout only appears under `(pointer:coarse)` / `(hover:none)`; the
   headless contract viewport is a desktop pointer, so the on-screen control bar
   is not exercised.
 - Defeat/restart: `SPACE` restarts after game over, but no scenario covers it.
-- The Docker slot store was exercised through a temporary `AI_GAME_DURABLE_ROOT`,
-  not a long-lived service volume.
+- `AI_GAME_DURABLE_ROOT` only covers the sandbox dispatch queue: the quality
+  slot table is stored in `cwd/.gameforge/forge.sqlite` (see `lib/agent-loop/job-store.ts`),
+  so running `verify.mjs` writes to the repository's `.gameforge/`. The slot store
+  was not exercised on a long-lived service volume.
 
 ## Manual checklist
 

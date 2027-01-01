@@ -28,9 +28,9 @@
 
 ---
 
-## Refactor v2.0 (review branch)
+## Refactor v2.0 (merged)
 
-The **`refactor/v2.0`** branch introduces non-destructive workspace lifecycle management, append-only session persistence fixes, filesystem validation hardening, browser-pool concurrency safeguards, regression tests and a full CI gate. See [the architecture audit and phased roadmap](./docs/refactor-v2-roadmap.md). This is a **single-node stability upgrade**; untrusted code must run in a dedicated container/VM before public multi-user deployment.
+The **`refactor/v2.0`** work — non-destructive workspace lifecycle management, append-only session persistence fixes, filesystem validation hardening, browser-pool concurrency safeguards, regression tests and a full CI gate — is merged into `main`. See [the architecture audit and phased roadmap](./docs/refactor-v2-roadmap.md). This remains a **single-node stability upgrade**; untrusted code must run in a dedicated container/VM before public multi-user deployment.
 
 ## ✨ Core Capabilities
 
@@ -144,7 +144,7 @@ Production requires a persistent session signing secret, writable local storage 
 │  │  ✅ Build OK!   │  │                                            │
 │  └────────────────┘  │                                            │
 ├──────────────────────┴───────────────────────────────────────────┤
-│                   Agent Pipeline (15 tools)                        │
+│                   Agent Pipeline (17 tools)                        │
 │   System Prompt → Scaffold Docs → Gotchas → Templates → Tool Loop  │
 │         ↓                     ↓                                    │
 │   scripts/game.js      build_game → output/index.html              │
@@ -166,7 +166,7 @@ Production requires a persistent session signing secret, writable local storage 
 | Sandbox | iframe `allow-scripts` and an isolated Docker test worker in production |
 | Persistence | SQLite WAL for Forge jobs and snapshots, file-backed projects and JSONL chats |
 
-### Agent Tool Registry (15 tools)
+### Agent Tool Registry (17 tools)
 
 | Tool | Parameters | Purpose |
 |---|---|---|
@@ -180,6 +180,8 @@ Production requires a persistent session signing secret, writable local storage 
 | `write_todo` | `tasks[]` | JSON tasks → checklist |
 | `set_error` | `message` | Report unrecoverable errors |
 | `delegate_subagent` | `instruction` | Spawn research subagents (max 3) |
+| `game_design` | `action`, `genre`, `reportId` | Inspect/compile design and acceptance cases |
+| `game_loop` | `action`, `goal`, budgets | Durable bounded development/repair run |
 | `game_runtime` | `maxSteps`, `fps` | Automated edge-case testing |
 | `git_log` | `count` | Inspect session commit history |
 | `git_diff` | `staged` | Inspect workspace changes |
@@ -209,7 +211,7 @@ ai-game/
 ├── lib/                          # Core libraries
 │   ├── agent/                    # Agent SDK (factory + DeepSeek adapter)
 │   │   ├── types.ts              # Type definitions + StreamEvent
-│   │   ├── tools.ts              # 11 tool definitions + handlers
+│   │   ├── tools.ts              # 17 tool definitions + handlers
 │   │   ├── factory.ts            # Provider factory
 │   │   ├── deepseek.ts           # DeepSeek agent (fallback-aware)
 │   │   └── index.ts              # Barrel export
