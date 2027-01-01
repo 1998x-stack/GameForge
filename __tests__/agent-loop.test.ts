@@ -7,6 +7,7 @@ import { loadLoopState, sha256 } from '@/lib/agent-loop/state';
 import { executeAgentLoop } from '@/lib/agent-loop/service';
 import { compileGameDesign } from '@/lib/game-design/compiler';
 import { parseGameDesignDocument } from '@/lib/game-design/gdd';
+import { evidenceIdentity } from '@/lib/runtime/evidence-identity';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -34,9 +35,13 @@ function driver(root: string, outcomes: Array<'passed'|'failed'|'incomplete'> = 
     generate: vi.fn(async () => ({ source: GENERATED, tokens: 400 })),
     build: vi.fn(async () => ({ success: true, errors: [],
       html: '<!doctype html><html><body><canvas id="gameCanvas"></canvas></body></html>' })),
-    test: vi.fn(async (html: string) => {
+    test: vi.fn(async (html: string, contract, context) => {
       const status = outcomes[Math.min(testIndex++, outcomes.length - 1)];
-      const report = { status, runId: crypto.randomUUID(), contractSha256, gameSha256: sha256(html) };
+      const report = { status, runId: crypto.randomUUID(), contractSha256, gameSha256: sha256(html),
+        identity: evidenceIdentity({
+          taskId: context?.taskId, attempt: context?.attempt, sourceSha: context?.sourceSha,
+          html, seed: contract.seed, isolated: false,
+        }) };
       const reportPath = 'output/playtests/' + report.runId + '.json';
       fs.mkdirSync(path.join(root, 'output/playtests'), { recursive: true });
       fs.writeFileSync(path.join(root, reportPath), JSON.stringify(report));

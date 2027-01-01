@@ -21,6 +21,7 @@ export const CONFIG = {
     slotPollMs: 180,
     cleanupTimeoutMs: 4000,
     cleanupGraceMs: 1500,
+    playtestArtifactLimit: 24,
   },
   forge: {
     templates: ['snake', 'breakout', '2048', 'tetris'] as const,

@@ -105,9 +105,10 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
       const result = buildGame(root, { candidate: true });
       return { success: result.success === true, buildId: result.buildId, staged: true, errors: result.errors, html: result.html };
     },
-    async test(html, contract) {
+    async test(html, contract, context) {
       const result = await runIsolatedQuality({
         workspaceRoot: root, html, contract, captureFailures: true, signal: config.signal,
+        taskId: context?.taskId, attempt: context?.attempt, sourceSha: context?.sourceSha,
       });
       return {
         report: { status: result.report.status, runId: result.report.runId,

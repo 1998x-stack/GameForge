@@ -26,6 +26,8 @@ async function main() {
   const contract = parseGameTestContract(JSON.parse(fs.readFileSync(path.join(gameDir, 'game.test.json'), 'utf8')));
   const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'garden-defense-workspace-'));
   const durableRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'garden-defense-durable-'));
+  const stateRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'garden-defense-state-'));
+  fs.chmodSync(stateRoot, 0o700);
   try {
     fs.mkdirSync(path.join(workspaceRoot, 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(workspaceRoot, 'output'), { recursive: true });
@@ -33,6 +35,8 @@ async function main() {
     fs.copyFileSync(path.join(gameDir, 'game.js'), path.join(workspaceRoot, 'scripts/game.js'));
 
     process.env.AI_GAME_DURABLE_ROOT = durableRoot;
+    // Keep the quality slot store out of the repository checkout.
+    process.env.AI_GAME_STATE_ROOT = stateRoot;
     process.env.AI_GAME_SANDBOX_MODE = 'required';
     if (!process.env.AI_GAME_SANDBOX_IMAGE) {
       fail('set AI_GAME_SANDBOX_IMAGE to a locally cached sha256: image digest');
@@ -77,6 +81,7 @@ async function main() {
   } finally {
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
     fs.rmSync(durableRoot, { recursive: true, force: true });
+    fs.rmSync(stateRoot, { recursive: true, force: true });
   }
 }
 

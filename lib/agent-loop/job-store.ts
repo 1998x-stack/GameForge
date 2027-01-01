@@ -24,8 +24,22 @@ export interface Job extends Lease {
   run: string;
 }
 const { leaseMs, maxConcurrent, sqliteBusyMs, commandRetentionMs } = CONFIG.forge;
-const dir = path.join(process.cwd(), '.gameforge');
-const filename = path.join(dir, 'forge.sqlite');
+/**
+ * Runtime state lives under the repository by default. Deployments and test
+ * harnesses can point it at a private directory with an absolute
+ * AI_GAME_STATE_ROOT so the checkout itself is never mutated.
+ */
+export function forgeStateDirectory(): string {
+  const configured = process.env.AI_GAME_STATE_ROOT;
+  if (configured !== undefined && configured.trim() !== '') {
+    if (!path.isAbsolute(configured)) throw new Error('AI_GAME_STATE_ROOT must be an absolute path');
+    return path.resolve(configured);
+  }
+  return path.join(process.cwd(), '.gameforge');
+}
+export function forgeStateDatabase(): string {
+  return path.join(forgeStateDirectory(), 'forge.sqlite');
+}
 
 // Only IDs from the server's own user_space are eligible for automatic recovery.
 // An injected driver or a unit-test workspace must never supply a path to a worker.
@@ -296,9 +310,15 @@ export function store() {
   if (!shared.forgeStore) {
     if (process.env.NODE_ENV === 'test') shared.forgeStore = new JobStore(':memory:');
     else {
+      const dir = forgeStateDirectory(), filename = forgeStateDatabase();
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      if (!fs.lstatSync(dir).isDirectory() || fs.lstatSync(filename, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      const stat = fs.lstatSync(dir);
+      if (!stat.isDirectory() || stat.isSymbolicLink() ||
+          (fs.lstatSync(filename, { throwIfNoEntry: false })?.isSymbolicLink())) {
         throw new Error('Invalid private Forge directory');
+      }
+      if (process.env.AI_GAME_STATE_ROOT && (stat.mode & 0o077) !== 0) {
+        throw new Error('AI_GAME_STATE_ROOT must be private (mode 0700)');
       }
       shared.forgeStore = new JobStore(filename);
     }
@@ -306,7 +326,10 @@ export function store() {
   return shared.forgeStore;
 }
 export function currentStore() {
-  return shared.forgeStore ?? (process.env.NODE_ENV !== 'test' && fs.existsSync(filename) ? store() : undefined);
+  if (shared.forgeStore) return shared.forgeStore;
+  if (process.env.NODE_ENV === 'test') return undefined;
+  try { return fs.existsSync(forgeStateDatabase()) ? store() : undefined; }
+  catch { return undefined; }
 }
 export function fenced<T>(root: string, work: () => T): T {
   const lease = execution.getStore();

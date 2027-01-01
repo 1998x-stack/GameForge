@@ -11,6 +11,8 @@ import { parseGameTestContract, type GameTestContract } from '@/lib/runtime/game
 import { aggregateQualityStatus, formatQualityReport, type QualityReport } from '@/lib/runtime/quality-evaluator';
 import { validateWorkspacePath } from '@/lib/security/validation';
 import { runGameQuality } from '@/lib/runtime/quality-runner';
+import { evidenceIdentity } from '@/lib/runtime/evidence-identity';
+import { prunePlaytestArtifacts } from '@/lib/runtime/playtest-retention';
 import { sandboxDirectory, sandboxLabel } from './cleanup';
 
 export type SandboxMode = 'required' | 'development-only';
@@ -61,6 +63,10 @@ export interface IsolatedQualityRequest {
   signal?: AbortSignal;
   forceIsolation?: boolean;
   captureFailures?: boolean;
+  /** Host-supplied evidence identity context; never worker-controlled. */
+  taskId?: string;
+  attempt?: number;
+  sourceSha?: string;
 }
 export interface SandboxExecutionResult {
   report: QualityReport;
@@ -337,8 +343,13 @@ async function runContainer(request: IsolatedQualityRequest, adapter: SandboxAda
     if (request.signal?.aborted) throw new Error('Isolated run cancelled');
     const response = JSON.parse(stdout);
     const report = verifyWorkerReport(response, contract, request.html, runId);
+    report.identity = evidenceIdentity({
+      taskId: request.taskId, attempt: request.attempt, sourceSha: request.sourceSha,
+      html: request.html, seed: contract.seed, isolated: true, image,
+    });
     if (request.captureFailures || contract.captureScreenshots) saveCaptures(request.workspaceRoot, report, response.captures);
     const reportPath = saveReport(request.workspaceRoot, report);
+    prunePlaytestArtifacts(request.workspaceRoot);
     return { report, reportPath, isolated: true, text: formatQualityReport(report, reportPath) };
   } finally {
     try {

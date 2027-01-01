@@ -34,6 +34,8 @@ export interface QualityReport {
   durationMs: number;
   status: 'passed' | 'failed' | 'incomplete';
   scenarios: ScenarioResult[];
+  /** Host-derived identity tuple; present only on host-written records. */
+  identity?: import('./evidence-identity').EvidenceIdentity;
 }
 
 function scalar(state: GameState, key: string): unknown {

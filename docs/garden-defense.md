@@ -123,10 +123,11 @@ Last accepted Docker-isolated contract run:
   is not exercised.
 - Defeat/restart: restart is asserted on `GardenCore` (`restart` check), while
   the browser `SPACE` restart path has no contract scenario.
-- `AI_GAME_DURABLE_ROOT` only covers the sandbox dispatch queue: the quality
-  slot table is stored in `cwd/.gameforge/forge.sqlite` (see `lib/agent-loop/job-store.ts`),
-  so running `verify.mjs` writes to the repository's `.gameforge/`. The slot store
-  was not exercised on a long-lived service volume.
+- `AI_GAME_DURABLE_ROOT` only covers the sandbox dispatch queue. The quality
+  slot table lives in the Forge state directory (`cwd/.gameforge/forge.sqlite`
+  by default, see `lib/agent-loop/job-store.ts`). `verify.mjs` now points
+  `AI_GAME_STATE_ROOT` at its own private temp directory, so the checkout is not
+  mutated; the long-lived service volume path is still not exercised here.
 
 ## Manual checklist
 

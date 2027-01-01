@@ -9,6 +9,8 @@ import type { GameTestContract, GameAction } from './game-contract';
 import { evaluateGameAssertions, aggregateQualityStatus, formatQualityReport,
   type GameState, type ActionTrace, type QualityReport, type ScenarioResult } from './quality-evaluator';
 import { validateWorkspacePath } from '@/lib/security/validation';
+import { evidenceIdentity } from './evidence-identity';
+import { prunePlaytestArtifacts } from './playtest-retention';
 
 function sha(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
@@ -109,6 +111,9 @@ export interface RunGameQualityInput {
   contract: GameTestContract;
   captureFailures?: boolean;
   signal?: AbortSignal;
+  taskId?: string;
+  attempt?: number;
+  sourceSha?: string;
 }
 
 export async function runGameQuality(input: RunGameQualityInput): Promise<{
@@ -216,7 +221,12 @@ export async function runGameQuality(input: RunGameQualityInput): Promise<{
     durationMs: Date.now() - start,
     status: aggregateQualityStatus(scenarios),
     scenarios,
+    identity: evidenceIdentity({
+      taskId: input.taskId, attempt: input.attempt, sourceSha: input.sourceSha,
+      html, seed: contract.seed, isolated: false,
+    }),
   };
   const reportPath = saveJson(workspaceRoot, report);
+  prunePlaytestArtifacts(workspaceRoot);
   return { report, reportPath, text: formatQualityReport(report, reportPath) };
 }

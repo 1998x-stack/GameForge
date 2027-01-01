@@ -8,6 +8,7 @@ import { latestAttempt, trackBuild } from '@/lib/build/attempts';
 import { readBuildDownload, readLatestBuild } from '@/lib/build/artifacts';
 import { beginLoop, advanceLoop, finishLoop, type LoopDriver } from '@/lib/agent-loop/engine';
 import { loadLoopState, loopPaths, sha256 } from '@/lib/agent-loop/state';
+import { evidenceIdentity } from '@/lib/runtime/evidence-identity';
 
 let root: string;
 beforeEach(() => {
@@ -44,10 +45,14 @@ function driver(): LoopDriver {
       const result = buildGame(root);
       return { ...result, success: !!result.success };
     },
-    async test(html, contract) {
+    async test(html, contract, context) {
       const report = {
         runId: crypto.randomUUID(), status: 'passed' as const,
         gameSha256: sha256(html), contractSha256: sha256(JSON.stringify(contract)),
+        identity: evidenceIdentity({
+          taskId: context?.taskId, attempt: context?.attempt, sourceSha: context?.sourceSha,
+          html, seed: contract.seed, isolated: false,
+        }),
       };
       const reportPath = 'output/playtests/' + report.runId + '.json';
       fs.mkdirSync(path.join(root, 'output/playtests'), { recursive: true });

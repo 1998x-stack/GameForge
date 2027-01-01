@@ -20,7 +20,9 @@ export interface LoopDriver {
   generate(input: { goal: string; current: string; design: string; failure: string;
     attempt: number; remainingTokens?: number; signal?: AbortSignal }): Promise<{ source: string; tokens: number }>;
   build(): Promise<{ success: boolean; errors: string[]; html: string; buildId?: string; staged?: boolean }>;
-  test(html: string, contract: GameTestContract): Promise<{
+  test(html: string, contract: GameTestContract, context?: {
+    taskId?: string; attempt?: number; sourceSha?: string;
+  }): Promise<{
     report: Pick<QualityReport,'status'|'runId'|'contractSha256'>; reportPath: string;
     summary: string;
   }>;
@@ -70,7 +72,16 @@ function reportDigest(root: string, s: LoopState) {
       report.gameSha256 !== s.htmlSha || report.contractSha256 !== s.contractSha) {
     throw new Error('Report does not match the verified build');
   }
+  const identity = report.identity;
+  if (!identity || identity.task !== s.id || identity.attempt !== s.attempt ||
+      identity.source !== s.activeSha || identity.candidate !== s.htmlSha ||
+      identity.seed !== contractSeed(root)) {
+    throw new Error('Report identity does not match the verified build');
+  }
   return sha256(raw);
+}
+function contractSeed(root: string): number {
+  return loadDesign(root).contract.seed;
 }
 
 export function beginLoop(root: string, options: LoopStartOptions): LoopState {
@@ -247,7 +258,9 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         if (sha256(JSON.stringify(contract)) !== s.contractSha) {
           return failHuman(root, s, 'Design changed before testing');
         }
-        const result = await driver.test(checkedHtml(root, s), contract);
+        const result = await driver.test(checkedHtml(root, s), contract, {
+          taskId: s.id, attempt: s.attempt, sourceSha: s.activeSha,
+        });
         if (signal?.aborted || Date.now() > Date.parse(s.deadlineAt)) {
           return failHuman(root, s, 'Test cancelled or run deadline exceeded');
         }
