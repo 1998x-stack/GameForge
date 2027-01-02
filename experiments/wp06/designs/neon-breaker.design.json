@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "id": "neon-breaker",
+  "title": "Neon Breaker",
+  "genre": "breakout",
+  "templateVersion": "1.0.0",
+  "seed": 20260201,
+  "viewport": {
+    "width": 800,
+    "height": 900
+  },
+  "mechanics": [
+    {
+      "id": "paddle",
+      "description": "Paddle movement, ball launch, bounce physics and brick scoring",
+      "skill": "breakout-mechanics"
+    },
+    {
+      "id": "bricks",
+      "description": "Seeded brick field, brick hp, level clear and level advance",
+      "skill": "breakout-mechanics"
+    },
+    {
+      "id": "lives",
+      "description": "Three lives, bottom leak penalty, game over freeze and Enter restart",
+      "skill": "breakout-mechanics"
+    }
+  ],
+  "controls": [
+    {
+      "event": "start",
+      "key": "Space"
+    },
+    {
+      "event": "launch",
+      "key": "Space"
+    },
+    {
+      "event": "moveLeft",
+      "key": "ArrowLeft"
+    },
+    {
+      "event": "moveRight",
+      "key": "ArrowRight"
+    },
+    {
+      "event": "restart",
+      "key": "Enter"
+    }
+  ],
+  "stateMachine": {
+    "initial": "menu",
+    "states": [
+      "menu",
+      "playing",
+      "gameover"
+    ],
+    "transitions": [
+      {
+        "from": "menu",
+        "to": "playing",
+        "on": "start"
+      },
+      {
+        "from": "playing",
+        "to": "gameover",
+        "on": "gameover"
+      },
+      {
+        "from": "gameover",
+        "to": "playing",
+        "on": "restart"
+      }
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "boot",
+      "title": "Canvas and menu initialise",
+      "mechanic": "paddle",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 600,
+          "minHeight": 750
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-launch",
+      "title": "Start, move paddle and launch the ball",
+      "mechanic": "paddle",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 250
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight",
+          "holdMs": 200
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-changed",
+          "key": "paddleX"
+        },
+        {
+          "type": "state-changed",
+          "key": "ballY"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "brickReview",
+      "title": "Ball breaks bricks, adds score and advances level",
+      "mechanic": "bricks",
+      "mode": "manual",
+      "rationale": "Requires a controlled ball/brick trajectory beyond the boot smoke scenario."
+    },
+    {
+      "id": "livesReview",
+      "title": "Bottom leak costs a life, zero lives freezes and Enter restarts",
+      "mechanic": "lives",
+      "mode": "manual",
+      "rationale": "Requires a longer failure/restart sequence than the Forge develop smoke contract."
+    }
+  ]
+}

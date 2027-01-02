@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "name": "Neon Breaker: launch, paddle, lives, game over and restart",
+  "seed": 20260201,
+  "viewport": {
+    "width": 800,
+    "height": 900
+  },
+  "scenarios": [
+    {
+      "id": "boot",
+      "name": "Canvas and menu initialize",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 600,
+          "minHeight": 750
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lives",
+          "value": 3
+        },
+        {
+          "type": "state-equals",
+          "key": "level",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "bricks",
+          "value": 50
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-launch",
+      "name": "Space starts the game and launches the ball",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 250
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-changed",
+          "key": "ballY"
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lives",
+          "value": 3
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "paddle-move",
+      "name": "ArrowRight moves the paddle",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 250
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight",
+          "holdMs": 300
+        },
+        {
+          "type": "wait",
+          "ms": 100
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-changed",
+          "key": "paddleX"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "game-over",
+      "name": "Three missed balls end the game",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "gameover"
+        },
+        {
+          "type": "state-equals",
+          "key": "lives",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": true
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "name": "Enter after game over restarts with fresh lives and bricks",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 3000
+        },
+        {
+          "type": "wait",
+          "ms": 1000
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        },
+        {
+          "type": "key",
+          "key": "Enter"
+        },
+        {
+          "type": "wait",
+          "ms": 300
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "lives",
+          "value": 3
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "level",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "bricks",
+          "value": 50
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    }
+  ]
+}

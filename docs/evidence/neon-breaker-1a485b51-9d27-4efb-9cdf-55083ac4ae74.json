@@ -1,0 +1,740 @@
+{
+  "schemaVersion": 1,
+  "runId": "1a485b51-9d27-4efb-9cdf-55083ac4ae74",
+  "contractName": "Neon Breaker: launch, paddle, lives, game over and restart [batch 1/2]",
+  "contractSha256": "058d239ef639bcd8c5c34b1e524667c20a908764e20362b5a04a61fc34b27f16",
+  "gameSha256": "799a8a03f1cd309d3e7eddfa4eb4a1ff70e5faf6ae1c58e947eb405718d9e771",
+  "seed": 20260201,
+  "startedAt": "2027-01-02T07:12:32.592Z",
+  "durationMs": 15743,
+  "status": "passed",
+  "scenarios": [
+    {
+      "id": "boot",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "canvas-size",
+            "minWidth": 600,
+            "minHeight": 750
+          },
+          "passed": true,
+          "detail": "visible canvas expected at least 600x750, observed 600x750 visible=true"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "menu"
+          },
+          "passed": true,
+          "detail": "phase expected \"menu\", observed \"menu\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lives",
+            "value": 3
+          },
+          "passed": true,
+          "detail": "lives expected 3, observed 3"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "level",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "level expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "bricks",
+            "value": 50
+          },
+          "passed": true,
+          "detail": "bricks expected 50, observed 50"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "start-launch",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "ballY"
+          },
+          "passed": true,
+          "detail": "ballY must change, before=698 after=625.5695089184806"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lives",
+            "value": 3
+          },
+          "passed": true,
+          "detail": "lives expected 3, observed 3"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.2333333333333333
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.24999999999999997
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 326.13090051433323,
+            "ballY": 625.5695089184806,
+            "gameOver": false,
+            "time": 0.49999999999999994
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "paddle-move",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "paddleX"
+          },
+          "passed": true,
+          "detail": "paddleX must change, before=255 after=381"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.24999999999999997
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowRight",
+            "holdMs": 300
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 381,
+            "ballX": 426,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.55
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 100
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 381,
+            "ballX": 426,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.6666666666666671
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "game-over",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "gameover"
+          },
+          "passed": true,
+          "detail": "phase expected \"gameover\", observed \"gameover\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lives",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lives expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": true
+          },
+          "passed": true,
+          "detail": "game-over expected true, observed true"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 300
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.2833333333333333
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 0.3
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 3,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 554.8036492284978,
+            "ballY": 590.7149139600018,
+            "gameOver": false,
+            "time": 3.299999999999993
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "wait",
+            "ms": 1000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 2,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 4.316666666666657
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 2,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 4.316666666666657
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 2,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 180.58779444167294,
+            "ballY": 640.5889806914997,
+            "gameOver": false,
+            "time": 7.316666666666646
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 1000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 1,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 8.333333333333327
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 1,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 300,
+            "ballY": 698,
+            "gameOver": false,
+            "time": 8.333333333333327
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 3000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lives": 1,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 554.8361423453753,
+            "ballY": 620.4596289202434,
+            "gameOver": false,
+            "time": 11.350000000000144
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "wait",
+            "ms": 1000
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "lives": 0,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 591.6458073508184,
+            "ballY": 758.640845307227,
+            "gameOver": true,
+            "time": 11.783333333333498
+          }
+        },
+        {
+          "index": 11,
+          "action": {
+            "type": "wait",
+            "ms": 300
+          },
+          "state": {
+            "_canvas": {
+              "width": 600,
+              "height": 750,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "lives": 0,
+            "level": 1,
+            "bricks": 50,
+            "paddleX": 255,
+            "ballX": 591.6458073508184,
+            "ballY": 758.640845307227,
+            "gameOver": true,
+            "time": 11.783333333333498
+          }
+        }
+      ],
+      "pageErrors": []
+    }
+  ],
+  "identity": {
+    "task": "playtest",
+    "attempt": 1,
+    "source": "799a8a03f1cd309d3e7eddfa4eb4a1ff70e5faf6ae1c58e947eb405718d9e771",
+    "candidate": "799a8a03f1cd309d3e7eddfa4eb4a1ff70e5faf6ae1c58e947eb405718d9e771",
+    "evaluator": "docker:88d2dbe309a6fc2f77d80da75cc5b53a17b1df4a3086ad195e89e2c73442df03",
+    "image": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+    "seed": 20260201
+  }
+}
