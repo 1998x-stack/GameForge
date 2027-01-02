@@ -1,0 +1,1360 @@
+{
+  "schemaVersion": 1,
+  "runId": "d6be80c2-bd43-4928-8734-5de04edf3b5c",
+  "contractName": "Moon Miner: movement, oxygen, crystals, rock collision and restart [batch 1/1]",
+  "contractSha256": "3b06d9ef107be82ec1bc05197d9c8df678d251be7d768f545dd26c79bdfff6d5",
+  "gameSha256": "55a7a69120a1d53e7eefb0c9babd0e44e527ee83c884c9773ae942dc45ce7f72",
+  "seed": 20260202,
+  "startedAt": "2027-01-02T07:14:45.485Z",
+  "durationMs": 6694,
+  "status": "passed",
+  "scenarios": [
+    {
+      "id": "boot",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "canvas-size",
+            "minWidth": 640,
+            "minHeight": 640
+          },
+          "passed": true,
+          "detail": "visible canvas expected at least 640x640, observed 640x640 visible=true"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "menu"
+          },
+          "passed": true,
+          "detail": "phase expected \"menu\", observed \"menu\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "crystals",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "crystals expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "oxygen",
+            "value": 100
+          },
+          "passed": true,
+          "detail": "oxygen expected 100, observed 100"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "rocks",
+            "value": 14
+          },
+          "passed": true,
+          "detail": "rocks expected 14, observed 14"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.3333333333333333
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "start-move",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerX",
+            "value": 11
+          },
+          "passed": true,
+          "detail": "playerX expected 11, observed 11"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerY",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "playerY expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "oxygen",
+            "value": 99
+          },
+          "passed": true,
+          "detail": "oxygen expected 99, observed 99"
+        },
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "playerX"
+          },
+          "passed": true,
+          "detail": "playerX must change, before=10 after=11"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.016666666666666666
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowRight"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.18333333333333332
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 350
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 11,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.5333333333333333
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "crystal-pickup",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerX",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "playerX expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerY",
+            "value": 5
+          },
+          "passed": true,
+          "detail": "playerY expected 5, observed 5"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "score expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "crystals",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "crystals expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "oxygen",
+            "value": 100
+          },
+          "passed": true,
+          "detail": "oxygen expected 100, observed 100"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.11666666666666665
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.15
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.36666666666666664
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.3833333333333333
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 98,
+            "playerX": 10,
+            "playerY": 8,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.5833333333333335
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.6000000000000002
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8000000000000008
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8166666666666675
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 96,
+            "playerX": 10,
+            "playerY": 6,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 1.016666666666668
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 96,
+            "playerX": 10,
+            "playerY": 6,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 1.016666666666668
+          }
+        },
+        {
+          "index": 11,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 10,
+            "crystals": 1,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 5,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 1.2333333333333338
+          }
+        },
+        {
+          "index": 12,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 10,
+            "crystals": 1,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 5,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 1.4333333333333331
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "rock-collision",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "gameover"
+          },
+          "passed": true,
+          "detail": "phase expected \"gameover\", observed \"gameover\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerX",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "playerX expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerY",
+            "value": 7
+          },
+          "passed": true,
+          "detail": "playerY expected 7, observed 7"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "crystals",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "crystals expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": true
+          },
+          "passed": true,
+          "detail": "game-over expected true, observed true"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.11666666666666665
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.3833333333333333
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.3833333333333333
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 98,
+            "playerX": 10,
+            "playerY": 8,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.5833333333333335
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 98,
+            "playerX": 10,
+            "playerY": 8,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.6000000000000002
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8000000000000008
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "ArrowLeft"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8000000000000008
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": true,
+            "time": 1.016666666666668
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": true,
+            "time": 1.2166666666666672
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "restart",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerX",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "playerX expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "playerY",
+            "value": 10
+          },
+          "passed": true,
+          "detail": "playerY expected 10, observed 10"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "crystals",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "crystals expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "oxygen",
+            "value": 100
+          },
+          "passed": true,
+          "detail": "oxygen expected 100, observed 100"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "rocks",
+            "value": 14
+          },
+          "passed": true,
+          "detail": "rocks expected 14, observed 14"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.13333333333333333
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.15
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.36666666666666664
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 99,
+            "playerX": 10,
+            "playerY": 9,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.3833333333333333
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 98,
+            "playerX": 10,
+            "playerY": 8,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.5833333333333335
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "ArrowUp"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.6000000000000002
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8000000000000008
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "ArrowLeft"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.8166666666666675
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": true,
+            "time": 1.0333333333333345
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": true,
+            "time": 1.2333333333333338
+          }
+        },
+        {
+          "index": 11,
+          "action": {
+            "type": "key",
+            "key": "Enter"
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 97,
+            "playerX": 10,
+            "playerY": 7,
+            "rocks": 14,
+            "gameOver": true,
+            "time": 1.2333333333333338
+          }
+        },
+        {
+          "index": 12,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 640,
+              "height": 640,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "crystals": 0,
+            "oxygen": 100,
+            "playerX": 10,
+            "playerY": 10,
+            "rocks": 14,
+            "gameOver": false,
+            "time": 0.26666666666666666
+          }
+        }
+      ],
+      "pageErrors": []
+    }
+  ],
+  "identity": {
+    "task": "playtest",
+    "attempt": 1,
+    "source": "55a7a69120a1d53e7eefb0c9babd0e44e527ee83c884c9773ae942dc45ce7f72",
+    "candidate": "55a7a69120a1d53e7eefb0c9babd0e44e527ee83c884c9773ae942dc45ce7f72",
+    "evaluator": "docker:88d2dbe309a6fc2f77d80da75cc5b53a17b1df4a3086ad195e89e2c73442df03",
+    "image": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+    "seed": 20260202
+  }
+}

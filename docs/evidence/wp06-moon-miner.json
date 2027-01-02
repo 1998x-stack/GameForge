@@ -1,0 +1,60 @@
+{
+  "taskId": "R14-WP06-002",
+  "game": "moon-miner",
+  "provenance": {
+    "generator": "GameForge Forge develop loop (.agents/skills/gameforge-e2e/scripts/run.mjs) with model iagent/standard via https://iagent.iauto.com/v1",
+    "design": "experiments/wp06/designs/moon-miner.design.json",
+    "initialScaffoldSource": "workspace/templates/snake/game.js (tracked scaffold; not the final game)",
+    "goals": [
+      "experiments/wp06/goals/moon-miner.txt"
+    ],
+    "finalRun": "37224105-90d8-467b-8f1b-d2cde7b3b649",
+    "finalSourceSha256": "ef194328cf8979be1b5a90103d25fdf3823ee146f96108744ebb02e1986c32fa",
+    "finalDesignSha256": "ddd1da6f2bd45ef3793539ab01403c1ec87c6456b63827403e58a0aa6dc5cf87",
+    "finalContractSha256": "1f1e431601b8345e4bb3501d7f880292ad056b101d08dc9829a62361b606f247",
+    "budgetPolicy": "each Forge develop run caps at maxAttempts=2 model calls and tokenBudget=20000 tokens; this run used 1 call / 7337 tokens"
+  },
+  "runs": [
+    {
+      "run": "37224105-90d8-467b-8f1b-d2cde7b3b649",
+      "mode": "develop",
+      "status": "awaiting-approval",
+      "model": "iagent/standard",
+      "provider": "iagent",
+      "baseUrl": "https://iagent.iauto.com/v1",
+      "sandbox": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+      "phase": "awaiting-approval",
+      "modelCalls": 1,
+      "tokensUsed": 7337,
+      "htmlSha": "55a7a69120a1d53e7eefb0c9babd0e44e527ee83c884c9773ae942dc45ce7f72",
+      "zipSha": "6671c0c40ef16c0be1580639b766e365e4df9c313864de96c41638020172c1f8",
+      "designSha": "ddd1da6f2bd45ef3793539ab01403c1ec87c6456b63827403e58a0aa6dc5cf87",
+      "sessionId": "f2a3dfcf-4bca-41d1-9cf1-2843ba7a51bf",
+      "runId": "3405a2ea-bf6b-4ba5-88c8-a3d23d315c89",
+      "started": "2027-01-02T07:14:09.452Z",
+      "finished": "2027-01-02T07:14:31.848Z",
+      "workflowModelCalls": 1,
+      "workflowTokensUsed": 7337,
+      "tokenBudget": 20000
+    }
+  ],
+  "usageTotals": {
+    "reservedModelCalls": 1,
+    "knownTokensUsed": 7337,
+    "unknownUsageCalls": 0
+  },
+  "verification": {
+    "coreTest": "node --test scripts/reference-games-core.test.mjs",
+    "dockerContract": "AI_GAME_SANDBOX_IMAGE=sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b node --experimental-strip-types workspace/reference-games/moon-miner/tools/verify.mjs",
+    "contractScenarios": 5,
+    "batches": 1,
+    "reports": [
+      "moon-miner-d6be80c2-bd43-4928-8734-5de04edf3b5c.json"
+    ],
+    "status": "passed"
+  },
+  "claims": [
+    "WP06"
+  ],
+  "summary": "Second autonomous reference game Moon Miner (snake genre grid miner) generated first-try by the existing Forge develop loop with iagent/standard: 1 model call, 7337 tokens, awaiting-approval, compiled contract passed. DOM-free MoonMinerCore with fixed 1/60 tick, seeded crystal/rock layout, oxygen drain, queueDirection grid movement, snapshot/restore; browser shell with rendering/input/optional audio. Reference contract covers boot, grid move/oxygen, crystal pickup, rock collision game over and Enter restart; Docker-isolated run passed all 5 scenarios in one batch (~8s) and Node core/replay tests pass."
+}

@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "id": "moon-miner",
+  "title": "Moon Miner",
+  "genre": "snake",
+  "templateVersion": "1.0.0",
+  "seed": 20260202,
+  "viewport": {
+    "width": 640,
+    "height": 640
+  },
+  "mechanics": [
+    {
+      "id": "movement",
+      "description": "Grid movement, queued direction and oxygen drain per step",
+      "skill": "snake-mechanics"
+    },
+    {
+      "id": "crystals",
+      "description": "Seeded crystal and rock placement, pickup score and oxygen reward",
+      "skill": "snake-mechanics"
+    },
+    {
+      "id": "rocks",
+      "description": "Rock/wall collision, oxygen depletion, game over freeze and Enter restart",
+      "skill": "snake-mechanics"
+    }
+  ],
+  "controls": [
+    {
+      "event": "start",
+      "key": "Space"
+    },
+    {
+      "event": "moveUp",
+      "key": "ArrowUp"
+    },
+    {
+      "event": "moveDown",
+      "key": "ArrowDown"
+    },
+    {
+      "event": "moveLeft",
+      "key": "ArrowLeft"
+    },
+    {
+      "event": "moveRight",
+      "key": "ArrowRight"
+    },
+    {
+      "event": "restart",
+      "key": "Enter"
+    }
+  ],
+  "stateMachine": {
+    "initial": "menu",
+    "states": [
+      "menu",
+      "playing",
+      "gameover"
+    ],
+    "transitions": [
+      {
+        "from": "menu",
+        "to": "playing",
+        "on": "start"
+      },
+      {
+        "from": "playing",
+        "to": "gameover",
+        "on": "gameover"
+      },
+      {
+        "from": "gameover",
+        "to": "playing",
+        "on": "restart"
+      }
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "boot",
+      "title": "Canvas and menu initialise",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 640,
+          "minHeight": 640
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "oxygen",
+          "value": 100
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-move",
+      "title": "Start and move the rover on the grid",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 160
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight"
+        },
+        {
+          "type": "wait",
+          "ms": 380
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-changed",
+          "key": "playerX"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "crystalReview",
+      "title": "Crystals are collected with score and oxygen reward",
+      "mechanic": "crystals",
+      "mode": "manual",
+      "rationale": "Requires a seeded crystal next to the rover path beyond the boot smoke scenario."
+    },
+    {
+      "id": "rocksReview",
+      "title": "Rock collision and zero oxygen end the game; Enter restarts",
+      "mechanic": "rocks",
+      "mode": "manual",
+      "rationale": "Requires pathing into a seeded rock or draining oxygen to zero."
+    }
+  ]
+}

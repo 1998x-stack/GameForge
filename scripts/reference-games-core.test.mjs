@@ -103,3 +103,88 @@ test('neon-breaker core: missed balls cost lives, game over freezes and Enter re
   assert.equal(restarted.bricks, 50);
   assert.equal(restarted.gameOver, false);
 });
+
+test('moon-miner core: fixed 1/60 tick, seeded objects, crystal pickup and replay', async () => {
+  const { MoonMinerCore } = await load('moon-miner');
+  const game = new MoonMinerCore(20260202);
+  const initial = game.observe();
+  assert.equal(initial.phase, 'menu');
+  assert.equal(initial.score, 0);
+  assert.equal(initial.crystals, 0);
+  assert.equal(initial.oxygen, 100);
+  assert.equal(initial.playerX, 10);
+  assert.equal(initial.playerY, 10);
+  assert.equal(initial.rocks, 14);
+  assert.equal(initial.gameOver, false);
+  game.step(60);
+  assert.equal(Math.round(game.observe().time * 100) / 100, 1);
+
+  const seeded = new MoonMinerCore(20260202);
+  const sameSeed = new MoonMinerCore(20260202);
+  const otherSeed = new MoonMinerCore(20260203);
+  assert.deepEqual(seeded.crystalList, sameSeed.crystalList);
+  assert.deepEqual(seeded.rocks, sameSeed.rocks);
+  assert.notDeepEqual(seeded.crystalList, otherSeed.crystalList);
+
+  // One queued direction moves exactly one tile after the 9-tick interval and drains oxygen.
+  game.startGame();
+  game.queueDirection('up');
+  game.step(8);
+  assert.equal(game.observe().playerY, 10, 'move waits for the fixed grid interval');
+  game.step(1);
+  assert.equal(game.observe().playerY, 9);
+  assert.equal(game.observe().oxygen, 99);
+  game.step(30);
+  assert.equal(game.observe().playerY, 9, 'a single queued direction moves once');
+
+  // Five upward moves reach the seeded crystal at (10,5): +10 score, +8 oxygen capped at 100.
+  const collector = new MoonMinerCore(20260202);
+  collector.startGame();
+  for (let i = 0; i < 5; i += 1) { collector.queueDirection('up'); collector.step(9); }
+  const picked = collector.observe();
+  assert.equal(picked.playerY, 5);
+  assert.equal(picked.score, 10);
+  assert.equal(picked.crystals, 1);
+  assert.equal(picked.oxygen, 100);
+
+  // Snapshot/restore and same-input replay reproduce the exact state.
+  const snap = JSON.parse(JSON.stringify(collector.snapshot()));
+  const restored = new MoonMinerCore(1);
+  restored.restore(snap);
+  assert.equal(digest(restored), digest(collector));
+  const left = new MoonMinerCore(20260202);
+  left.startGame();
+  for (let i = 0; i < 5; i += 1) { left.queueDirection('up'); left.step(9); }
+  assert.equal(digest(left), digest(collector), 'same seed and inputs replay identically');
+});
+
+test('moon-miner core: rock collision ends the game and restart resets seeded state', async () => {
+  const { MoonMinerCore } = await load('moon-miner');
+  const game = new MoonMinerCore(20260202);
+  game.startGame();
+  for (const dir of ['up', 'up', 'up', 'left']) { game.queueDirection(dir); game.step(9); }
+  const dead = game.observe();
+  assert.equal(dead.phase, 'gameover');
+  assert.equal(dead.gameOver, true);
+  assert.equal(dead.playerX, 10);
+  assert.equal(dead.playerY, 7);
+  assert.equal(dead.score, 0);
+  assert.equal(dead.crystals, 0);
+  // Gameplay fields are frozen after the terminal state.
+  const before = game.observe();
+  game.queueDirection('up');
+  game.step(30);
+  const after = game.observe();
+  assert.deepEqual({ ...after, time: 0 }, { ...before, time: 0 });
+  // Restart (browser Enter calls startGame) restores counters and the seeded layout.
+  game.startGame();
+  const restarted = game.observe();
+  assert.equal(restarted.phase, 'playing');
+  assert.equal(restarted.playerX, 10);
+  assert.equal(restarted.playerY, 10);
+  assert.equal(restarted.score, 0);
+  assert.equal(restarted.crystals, 0);
+  assert.equal(restarted.oxygen, 100);
+  assert.equal(restarted.rocks, 14);
+  assert.equal(restarted.gameOver, false);
+});

@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "name": "Moon Miner: movement, oxygen, crystals, rock collision and restart",
+  "seed": 20260202,
+  "viewport": {
+    "width": 640,
+    "height": 640
+  },
+  "scenarios": [
+    {
+      "id": "boot",
+      "name": "Canvas and menu initialize",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 640,
+          "minHeight": 640
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "crystals",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "oxygen",
+          "value": 100
+        },
+        {
+          "type": "state-equals",
+          "key": "rocks",
+          "value": 14
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-move",
+      "name": "Space starts and ArrowRight moves one tile draining oxygen",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight"
+        },
+        {
+          "type": "wait",
+          "ms": 350
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "playerX",
+          "value": 11
+        },
+        {
+          "type": "state-equals",
+          "key": "playerY",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "oxygen",
+          "value": 99
+        },
+        {
+          "type": "state-changed",
+          "key": "playerX"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "crystal-pickup",
+      "name": "Five upward moves collect the seeded crystal at (10,5)",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "playerX",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "playerY",
+          "value": 5
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "crystals",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "oxygen",
+          "value": 100
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "rock-collision",
+      "name": "Moving into the seeded rock at (9,7) ends the game",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "gameover"
+        },
+        {
+          "type": "state-equals",
+          "key": "playerX",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "playerY",
+          "value": 7
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "crystals",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": true
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "name": "Enter after rock collision restarts a fresh seeded run",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowUp"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "Enter"
+        },
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "playerX",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "playerY",
+          "value": 10
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "crystals",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "oxygen",
+          "value": 100
+        },
+        {
+          "type": "state-equals",
+          "key": "rocks",
+          "value": 14
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    }
+  ]
+}
