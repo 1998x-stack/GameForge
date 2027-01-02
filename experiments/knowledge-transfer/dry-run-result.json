@@ -1,0 +1,813 @@
+{
+  "schemaVersion": 1,
+  "experimentId": "knowledge-transfer-abc-v1",
+  "preregistrationSha256": "a08c8a5d956cfb9a482a271c65e90d7b02959669db40c2e202b9f84a4e95b6e9",
+  "mode": "dry-run-stub",
+  "stub": true,
+  "syntheticMetrics": true,
+  "classification": "deterministic offline stub; synthetic outcomes and token counts; NOT real model results",
+  "generatedAt": "2027-01-02",
+  "modelCalls": 0,
+  "plan": [
+    {
+      "id": "aa574ad438ee24020015a94413bec6908863af9a4c91a0809dec07887255953e",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "order": "00207f80c2a2a94f2eba65e0238896d69e1dc6a33dfdb47d6d2247092dbe20fe",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "5049b18c2c3fd977d271f33d2fcd34278cc53bb198ea261f6c24a904f45fcc36",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "order": "1d07158bf9d3881a06017fa15f01171faf579aa3fe40017a1c320cf4b1a352be",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "e288eb8923597395d22425a0cc931b6d41ce2d1b69fcf0e40d3c4560fb9aaf49",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "order": "279679f35221c1c0b46ae1ce9ae67bdebf379b5c8b33a7abea1b53769c913769",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "eacdb682b11932b70e6b41fba42a10c309d2c284987726514ded792d1ae7ca1f",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "order": "2e2deb74c9a9d41c00c9984bcae093dda330a4fe7c6b201374bfa2e374bb6e17",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "9b73498920f1827ed8b3ea274d4b4b6d5447a75ec12f98c3eff5de6ed7602740",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "order": "352ce8fa976317c4f4695acc429a028f47c9b6dcfe54272fcfd22b4be7772807",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "13c39bb29950f71d28b9fbac2e9e5ed50bd01e659be6c78e657401177514d6b5",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "order": "3c1056535c881550c97b3ab3d877cf39823ddf254701a3b215787246bbe8faef",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "5be892725ddead27fde60088275dc59c85c3a7e20fec4cd273c11aa6320d1f4d",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "order": "40160b707db8e514ecdcc3c972f21727a375065aade6317698706a93d307e19f",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "7eb36dc2c758b96b6ff2abe81b833c11d30cf3a40bff992a4a04fe265fcfb79a",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "order": "4517ea895d8ef5bbbf62e42e2bf11d51ef47db05fdfc7c7cf5d7d3a385692dc3",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "cf61a312128ce1043cfa19837b1e20f0a4d2cc744d417d822d9179b464f2165f",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "order": "4e6a765f1afb8a417664cbb2b12948c019a461a07c2d058aa1cba0e8a57c557d",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "bfb340f31e853115f73725fe0348530d30f07a73095f8d8d4a14996ef5acbf9d",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "order": "6289493275ff94ad7854246ca4de16555191882675a5b1ed87c14004424d350a",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "c587cf41da4993ab094ae3a317dd887ea7fc8ea4a43feb8bab73a491460eab1f",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "order": "6bd849f4aaa39480c8b4895432f5d7069ec11ce266f83be1f9935ebf2a66c2aa",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "8f95e15379886f5333b43145cbf7abd656c2ddcbe65388f9fb8ea416c11f9e6c",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "order": "79e6686a1d851414122c3736d7753f4cf5b4517591aa8c67a51e268fb47a9c3e",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "d3d1d2460dcbcfb99858ddfecdbb3c1563cd7c48475541c65a1e96021b8a43e2",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "order": "7de46a6532726b4e68314324e867a7ed3c09311204b01aa6871612d5035c864d",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "41069f32343a2724c02aecab10953aaf4c4a9f6f85a4bb568f63e39c93d855c5",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "order": "982e33b971bdc91030daf298016c0edbd2f1cf0e82d885c938f1cf4eb8c52304",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "d5e9881d32e28293dc0e397116955fd2d55617baaa465581624ca6e2e0fe856b",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "order": "9bf7e039f109ea84f07583f00443468943a602052fcd353692345287afeeff9e",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "d7b4f5a3e51e4be852c64725819aa78482a5113dca823935178cb23234fedab5",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "order": "a67d79f34ecfdb90884dec92f3cc66ef6541e6dc73235bdaeb8dd8efef2dd274",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "23f643bb1d8f2d34268526ee8be77ccd08a1575272ae30665f2b61e221757474",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "order": "aaa4e45c41ac144cec971139cc410256c37d7a0fbb9c1aa698b22ace06cfaeaa",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "8c2c7f2c57a5ea4108f8e056969396077ea44f32de18b636b0303b9cbbcaba3e",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "order": "acc0e74f94f80159cbc4727809bdd40818e3c99741e959e5b59521bf84660470",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "249d93d0276872e151e058489ac0caac01efa8747ad6b2827ff9554e04a5e04f",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "order": "b5c62128b9bf9d7d72cb525180b5d252ffa3b2afa1ae05b3c80cd764a059ec9e",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "5913cace0581e29ad0a46bc635722611220a40fff78a18aa11d8a72bfef1b134",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "order": "d22229bc5286ba85a4b50e3c3cfa9379067e8c77687c6e6fa32f86b332ed269f",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "535f080692fb25bc82df05d68470d968ba97af1f72258bccb06c5a71a3414d0d",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "order": "d7423c68331f13437839cc2720ee59111f6a74a3f6c04c19cc5928bb206fb56e",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "3a766b96de7ce2cbea4f8e79027e7f893ecd232d82764301ae571ccb1f28fb28",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "order": "e5315027e318d81a3c0cfb269676a7dcb40c3fa18c3027ca2c6d49edd59d0533",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "10e55065bb7b9f802774d4c8f065735739d1efac8075c7a252223126f65ff897",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "order": "e64f44654bdaddb5ac1e65cc930fdb0f06f477e4ba21237c0548eb0b6f08e4be",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "69885a909dfce0bd010663c24445ed33ca0bcde88601dccbf36ac224682eb638",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "order": "f02afccc5e24a06cf71231f3669c623a65ebf547bd338584e477ec7889f4ab4c",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "b1aa07728ff83e3164e56cfe34349e1e3a7cb7ca6ed6636d2a05dbc0d224c441",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "order": "f3b726df2e00a3eaac411179235c74c25f388670f9783479a6249df6426466d6",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "1041b8b15c3cc015e8258f3e1139641ecb4cd76326bc819d4d0d0de814b82750",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "order": "facc14650495d09bbc8d29a1d3c87883119d7778943115e2bbbe76a838b18708",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    },
+    {
+      "id": "5271f9c84b2cdfe112de60e723c94447214c6becb977929cc773238fcc15f2c1",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "order": "fc7ea21425ca5359c3a40396ac183809f5384bf86e5522ea6de3219bb3030a24",
+      "budget": {
+        "maxModelCalls": 2,
+        "maxTokens": 20000
+      }
+    }
+  ],
+  "trials": [
+    {
+      "id": "aa574ad438ee24020015a94413bec6908863af9a4c91a0809dec07887255953e",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 3999,
+      "cost": null,
+      "elapsedMs": 745,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "5049b18c2c3fd977d271f33d2fcd34278cc53bb198ea261f6c24a904f45fcc36",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 9109,
+      "cost": null,
+      "elapsedMs": 594,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "e288eb8923597395d22425a0cc931b6d41ce2d1b69fcf0e40d3c4560fb9aaf49",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 7715,
+      "cost": null,
+      "elapsedMs": 543,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "eacdb682b11932b70e6b41fba42a10c309d2c284987726514ded792d1ae7ca1f",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 1,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 3317,
+      "cost": null,
+      "elapsedMs": 563,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "9b73498920f1827ed8b3ea274d4b4b6d5447a75ec12f98c3eff5de6ed7602740",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 10594,
+      "cost": null,
+      "elapsedMs": 689,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "13c39bb29950f71d28b9fbac2e9e5ed50bd01e659be6c78e657401177514d6b5",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 9465,
+      "cost": null,
+      "elapsedMs": 613,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "5be892725ddead27fde60088275dc59c85c3a7e20fec4cd273c11aa6320d1f4d",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 5761,
+      "cost": null,
+      "elapsedMs": 710,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "7eb36dc2c758b96b6ff2abe81b833c11d30cf3a40bff992a4a04fe265fcfb79a",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 10458,
+      "cost": null,
+      "elapsedMs": 505,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "cf61a312128ce1043cfa19837b1e20f0a4d2cc744d417d822d9179b464f2165f",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 6598,
+      "cost": null,
+      "elapsedMs": 506,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "bfb340f31e853115f73725fe0348530d30f07a73095f8d8d4a14996ef5acbf9d",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 8674,
+      "cost": null,
+      "elapsedMs": 562,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "c587cf41da4993ab094ae3a317dd887ea7fc8ea4a43feb8bab73a491460eab1f",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 3,
+      "status": "TIMEOUT",
+      "modelCalls": 0,
+      "tokens": 6214,
+      "cost": null,
+      "elapsedMs": 623,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "8f95e15379886f5333b43145cbf7abd656c2ddcbe65388f9fb8ea416c11f9e6c",
+      "arm": "A",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "status": "TIMEOUT",
+      "modelCalls": 0,
+      "tokens": 4802,
+      "cost": null,
+      "elapsedMs": 578,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "d3d1d2460dcbcfb99858ddfecdbb3c1563cd7c48475541c65a1e96021b8a43e2",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 3596,
+      "cost": null,
+      "elapsedMs": 576,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "41069f32343a2724c02aecab10953aaf4c4a9f6f85a4bb568f63e39c93d855c5",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 1,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 7417,
+      "cost": null,
+      "elapsedMs": 629,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "d5e9881d32e28293dc0e397116955fd2d55617baaa465581624ca6e2e0fe856b",
+      "arm": "B",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 4997,
+      "cost": null,
+      "elapsedMs": 656,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "d7b4f5a3e51e4be852c64725819aa78482a5113dca823935178cb23234fedab5",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "status": "TIMEOUT",
+      "modelCalls": 0,
+      "tokens": 3476,
+      "cost": null,
+      "elapsedMs": 602,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "23f643bb1d8f2d34268526ee8be77ccd08a1575272ae30665f2b61e221757474",
+      "arm": "C",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 7384,
+      "cost": null,
+      "elapsedMs": 586,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "8c2c7f2c57a5ea4108f8e056969396077ea44f32de18b636b0303b9cbbcaba3e",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 1,
+      "status": "TIMEOUT",
+      "modelCalls": 0,
+      "tokens": 4094,
+      "cost": null,
+      "elapsedMs": 728,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "249d93d0276872e151e058489ac0caac01efa8747ad6b2827ff9554e04a5e04f",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 6417,
+      "cost": null,
+      "elapsedMs": 678,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "5913cace0581e29ad0a46bc635722611220a40fff78a18aa11d8a72bfef1b134",
+      "arm": "A",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 10023,
+      "cost": null,
+      "elapsedMs": 719,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "535f080692fb25bc82df05d68470d968ba97af1f72258bccb06c5a71a3414d0d",
+      "arm": "A",
+      "task": "garden-defense-replay-restore",
+      "seed": 2,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 6183,
+      "cost": null,
+      "elapsedMs": 655,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "3a766b96de7ce2cbea4f8e79027e7f893ecd232d82764301ae571ccb1f28fb28",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 3330,
+      "cost": null,
+      "elapsedMs": 671,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "10e55065bb7b9f802774d4c8f065735739d1efac8075c7a252223126f65ff897",
+      "arm": "B",
+      "task": "provider-credential-binding-repair",
+      "seed": 2,
+      "status": "PROVIDER",
+      "modelCalls": 0,
+      "tokens": 3339,
+      "cost": null,
+      "elapsedMs": 506,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "69885a909dfce0bd010663c24445ed33ca0bcde88601dccbf36ac224682eb638",
+      "arm": "C",
+      "task": "provider-credential-binding-repair",
+      "seed": 3,
+      "status": "FAIL",
+      "modelCalls": 0,
+      "tokens": 5960,
+      "cost": null,
+      "elapsedMs": 691,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "b1aa07728ff83e3164e56cfe34349e1e3a7cb7ca6ed6636d2a05dbc0d224c441",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 2,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 8386,
+      "cost": null,
+      "elapsedMs": 622,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "1041b8b15c3cc015e8258f3e1139641ecb4cd76326bc819d4d0d0de814b82750",
+      "arm": "C",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "status": "PASS",
+      "modelCalls": 0,
+      "tokens": 4454,
+      "cost": null,
+      "elapsedMs": 598,
+      "stub": true,
+      "synthetic": true
+    },
+    {
+      "id": "5271f9c84b2cdfe112de60e723c94447214c6becb977929cc773238fcc15f2c1",
+      "arm": "B",
+      "task": "garden-defense-placement-repair",
+      "seed": 3,
+      "status": "TIMEOUT",
+      "modelCalls": 0,
+      "tokens": 7586,
+      "cost": null,
+      "elapsedMs": 693,
+      "stub": true,
+      "synthetic": true
+    }
+  ],
+  "summary": {
+    "total": 27,
+    "started": 27,
+    "blocked": 0,
+    "byArm": {
+      "A": {
+        "n": 9,
+        "started": 9,
+        "blocked": 0,
+        "successes": 2,
+        "successRate": 0.2222222222222222,
+        "wilson95": [
+          0.06322510711784671,
+          0.5474110308930111
+        ],
+        "counts": {
+          "PASS": 2,
+          "FAIL": 2,
+          "TIMEOUT": 3,
+          "BLOCKED": 0,
+          "INFRASTRUCTURE": 0,
+          "PROVIDER": 2,
+          "BUDGET": 0,
+          "AUTHORIZATION": 0,
+          "UNKNOWN": 0
+        },
+        "tokens": {
+          "measured": 9,
+          "missing": 0,
+          "median": 6598,
+          "p95": 10594
+        },
+        "cost": {
+          "measured": 0,
+          "missing": 9,
+          "median": null,
+          "p95": null
+        },
+        "modelCalls": 0
+      },
+      "B": {
+        "n": 9,
+        "started": 9,
+        "blocked": 0,
+        "successes": 5,
+        "successRate": 0.5555555555555556,
+        "wilson95": [
+          0.26665129349549305,
+          0.8112214789023355
+        ],
+        "counts": {
+          "PASS": 5,
+          "FAIL": 2,
+          "TIMEOUT": 1,
+          "BLOCKED": 0,
+          "INFRASTRUCTURE": 0,
+          "PROVIDER": 1,
+          "BUDGET": 0,
+          "AUTHORIZATION": 0,
+          "UNKNOWN": 0
+        },
+        "tokens": {
+          "measured": 9,
+          "missing": 0,
+          "median": 5761,
+          "p95": 9465
+        },
+        "cost": {
+          "measured": 0,
+          "missing": 9,
+          "median": null,
+          "p95": null
+        },
+        "modelCalls": 0
+      },
+      "C": {
+        "n": 9,
+        "started": 9,
+        "blocked": 0,
+        "successes": 3,
+        "successRate": 0.3333333333333333,
+        "wilson95": [
+          0.1205838183869109,
+          0.6457978644196036
+        ],
+        "counts": {
+          "PASS": 3,
+          "FAIL": 2,
+          "TIMEOUT": 1,
+          "BLOCKED": 0,
+          "INFRASTRUCTURE": 0,
+          "PROVIDER": 3,
+          "BUDGET": 0,
+          "AUTHORIZATION": 0,
+          "UNKNOWN": 0
+        },
+        "tokens": {
+          "measured": 9,
+          "missing": 0,
+          "median": 5960,
+          "p95": 10458
+        },
+        "cost": {
+          "measured": 0,
+          "missing": 9,
+          "median": null,
+          "p95": null
+        },
+        "modelCalls": 0
+      }
+    },
+    "paired": [
+      {
+        "from": "A",
+        "to": "B",
+        "pairs": 9,
+        "wins": 4,
+        "losses": 1,
+        "ties": 4,
+        "excluded": 0,
+        "effect": 0.3333333333333333,
+        "p": 0.375,
+        "bonferroni": 1
+      },
+      {
+        "from": "A",
+        "to": "C",
+        "pairs": 9,
+        "wins": 3,
+        "losses": 2,
+        "ties": 4,
+        "excluded": 0,
+        "effect": 0.1111111111111111,
+        "p": 1,
+        "bonferroni": 1
+      },
+      {
+        "from": "B",
+        "to": "C",
+        "pairs": 9,
+        "wins": 1,
+        "losses": 3,
+        "ties": 5,
+        "excluded": 0,
+        "effect": -0.2222222222222222,
+        "p": 0.625,
+        "bonferroni": 1
+      }
+    ]
+  }
+}

@@ -21,6 +21,7 @@
 | [Projects 设计方案](./projects.md) | 草稿恢复、构建记录、可交互原型与验收标准 |
 | [部署指南](./deployment.md) | 本地开发、生产部署、GitHub Pages、环境变量 |
 | [累计知识索引](./knowledge/README.md) | GF-022 经验教训 → 回归测试 → 提交 → 证据的可校验索引 |
+| [受控知识迁移实验](./experiments/knowledge-transfer.md) | GF-023 A/B/C 预注册、离线桩、BLOCKED 与统计校验机制 |
 
 ## 快速开始
 

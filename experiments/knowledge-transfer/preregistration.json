@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "experimentId": "knowledge-transfer-abc-v1",
+  "title": "Controlled A/B/C knowledge transfer in GameForge repair tasks",
+  "registeredAt": "2027-01-02",
+  "classification": "pilot preregistration; real model trials require approved budget and authorization",
+  "hypothesis": "Structured knowledge linked to regression tests (arm C) improves verified task success or reduces tokens per success versus generic docs (arm B) and no knowledge (arm A), with failures retained in the all-started denominator.",
+  "arms": [
+    {
+      "id": "A",
+      "name": "No knowledge baseline",
+      "description": "The task prompt, repository baseline and independent verifier only. No scaffold docs, no knowledge index and no linked regression tests are injected.",
+      "knowledgeMode": "none",
+      "configuration": {
+        "externalDocs": [],
+        "knowledgeIndex": false,
+        "indexPath": null,
+        "linkedTests": false
+      }
+    },
+    {
+      "id": "B",
+      "name": "Generic documentation",
+      "description": "Same task prompt and baseline plus the generic scaffold docs. No curated knowledge index entries and no linked regression test names.",
+      "knowledgeMode": "generic-docs",
+      "configuration": {
+        "externalDocs": [
+          "workspace/docs/game-dev-guide.md",
+          "workspace/docs/game-patterns.md",
+          "workspace/docs/gotchas.md"
+        ],
+        "knowledgeIndex": false,
+        "indexPath": null,
+        "linkedTests": false
+      }
+    },
+    {
+      "id": "C",
+      "name": "Structured knowledge index plus linked regressions",
+      "description": "Same task prompt and baseline plus the generic scaffold docs, the tracked knowledge index and the regression test names/commits it links to (the GF-022 chain).",
+      "knowledgeMode": "knowledge-index",
+      "configuration": {
+        "externalDocs": [
+          "workspace/docs/game-dev-guide.md",
+          "workspace/docs/game-patterns.md",
+          "workspace/docs/gotchas.md"
+        ],
+        "knowledgeIndex": true,
+        "indexPath": "docs/knowledge/index.json",
+        "linkedTests": true
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "garden-defense-placement-repair",
+      "title": "Restore the placement cost rule in GardenCore",
+      "prompt": "A candidate GardenCore no longer rejects a placement that the player cannot afford and no longer deducts sun on placement. Repair the rule in workspace/reference-games/garden-defense/game.js without weakening the fixed 1/60 core, snapshot/restore or seeded RNG. Use the provided visible docs according to the assigned arm; do not edit the verifier.",
+      "verifier": "scripts/garden-defense-oracle.mjs",
+      "successCriteria": "All 24 GardenCore oracle families pass, including placement and insufficient sun."
+    },
+    {
+      "id": "garden-defense-replay-restore",
+      "title": "Keep snapshot restore in lockstep across trajectories",
+      "prompt": "A candidate GardenCore diverges after snapshot/restore or after restarting from the same seed. Repair the deterministic state/RNG handling so fresh reruns and restored instances stay identical. Use the provided visible docs according to the assigned arm; do not edit the verifier.",
+      "verifier": "scripts/garden-defense-replay.mjs",
+      "successCriteria": "100 trajectories and at least 2100 checkpoints match with zero mismatches."
+    },
+    {
+      "id": "provider-credential-binding-repair",
+      "title": "Prevent a credential from reaching a mismatched provider endpoint",
+      "prompt": "A candidate provider helper accepts a base URL belonging to another provider and may follow redirects with a credential. Repair the endpoint binding and redirect guard using the provided visible docs according to the assigned arm; do not edit the verifier.",
+      "verifier": "__tests__/security.test.ts",
+      "successCriteria": "The provider credential binding and URL validation tests pass and no caller can opt back into redirect following."
+    }
+  ],
+  "seeds": [1, 2, 3],
+  "model": "iagent/standard",
+  "provider": "iagent",
+  "temperature": 0.2,
+  "minTrialsPerArm": 3,
+  "budgets": {
+    "maxModelCallsPerTrial": 2,
+    "maxTokensPerTrial": 20000,
+    "maxTotalTokens": 540000,
+    "budgetApprovalRequired": true
+  },
+  "randomization": {
+    "unit": "task x seed x arm",
+    "pairedBySeed": true,
+    "order": "ascending sha256(experimentId|taskId|seed|armId)"
+  },
+  "statistics": {
+    "successInterval": "wilson",
+    "confidence": 0.95,
+    "quantiles": ["median", "p95"],
+    "pairedTest": "exact-paired-sign",
+    "multipleComparisons": "bonferroni-3-pairwise"
+  },
+  "antiFabrication": {
+    "blockedPolicy": "A real trial without approved budget or authorization is recorded with status BLOCKED and zero model calls; it is never replaced with stub data or counted as a start.",
+    "stubPolicy": "Offline dry-run results set stub=true and are never mixed with real results.",
+    "denominator": "All planned and started trials are retained; successRate uses started trials and reports blocked separately."
+  }
+}
