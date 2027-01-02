@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "id": "orbital-stack",
+  "title": "Orbital Stack",
+  "genre": "tetris",
+  "templateVersion": "1.0.0",
+  "seed": 20260203,
+  "viewport": {
+    "width": 600,
+    "height": 720
+  },
+  "mechanics": [
+    {
+      "id": "movement",
+      "description": "Seeded 7-bag tetromino spawn, left/right/rotate/soft-drop and gravity",
+      "skill": "tetris-mechanics"
+    },
+    {
+      "id": "lineClear",
+      "description": "Locked grid, complete row clear, level speed and score",
+      "skill": "tetris-mechanics"
+    },
+    {
+      "id": "locking",
+      "description": "Spawn collision game over freeze and Enter restart",
+      "skill": "tetris-mechanics"
+    }
+  ],
+  "controls": [
+    {
+      "event": "start",
+      "key": "Space"
+    },
+    {
+      "event": "rotate",
+      "key": "ArrowUp"
+    },
+    {
+      "event": "moveLeft",
+      "key": "ArrowLeft"
+    },
+    {
+      "event": "moveRight",
+      "key": "ArrowRight"
+    },
+    {
+      "event": "softDrop",
+      "key": "ArrowDown"
+    },
+    {
+      "event": "hardDrop",
+      "key": "Space"
+    },
+    {
+      "event": "restart",
+      "key": "Enter"
+    }
+  ],
+  "stateMachine": {
+    "initial": "menu",
+    "states": [
+      "menu",
+      "playing",
+      "gameover"
+    ],
+    "transitions": [
+      {
+        "from": "menu",
+        "to": "playing",
+        "on": "start"
+      },
+      {
+        "from": "playing",
+        "to": "gameover",
+        "on": "gameover"
+      },
+      {
+        "from": "gameover",
+        "to": "playing",
+        "on": "restart"
+      }
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "boot",
+      "title": "Canvas and menu initialise",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 460,
+          "minHeight": 600
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "lines",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-move",
+      "title": "Start a piece and move it left",
+      "mechanic": "movement",
+      "mode": "automated",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        },
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 160
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-changed",
+          "key": "activeX"
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "lineReview",
+      "title": "Pieces lock, complete rows clear and level speed increases",
+      "mechanic": "lineClear",
+      "mode": "manual",
+      "rationale": "Requires many controlled drops to fill a row beyond the Forge develop smoke contract."
+    },
+    {
+      "id": "lockingReview",
+      "title": "Spawn collision ends the game and Enter restarts",
+      "mechanic": "locking",
+      "mode": "manual",
+      "rationale": "Requires filling the board to spawn collision."
+    }
+  ]
+}

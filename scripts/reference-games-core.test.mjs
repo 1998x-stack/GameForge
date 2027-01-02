@@ -188,3 +188,119 @@ test('moon-miner core: rock collision ends the game and restart resets seeded st
   assert.equal(restarted.rocks, 14);
   assert.equal(restarted.gameOver, false);
 });
+
+test('orbital-stack core: fixed tick, seeded 7-bag, hard drop, line clear and replay', async () => {
+  const { OrbitalStackCore } = await load('orbital-stack');
+  const game = new OrbitalStackCore(20260203);
+  const initial = game.observe();
+  assert.equal(initial.phase, 'menu');
+  assert.equal(initial.score, 0);
+  assert.equal(initial.lines, 0);
+  assert.equal(initial.level, 1);
+  assert.equal(initial.lockedCells, 0);
+  assert.equal(initial.gameOver, false);
+  game.start();
+  const started = game.observe();
+  assert.equal(started.phase, 'playing');
+  assert.equal(started.activePiece, 'O');
+  assert.equal(started.activeX, 4);
+  assert.equal(started.activeY, 0);
+  // Fixed 1/60 gravity: 1 second crossing the 0.8 s interval drops one row.
+  game.step(60);
+  assert.equal(game.observe().activeY, 1);
+  assert.equal(Math.round(game.observe().time * 100) / 100, 1);
+
+  // Seeded 7-bag: first seven spawns are all seven tetromino types, replayable.
+  const bagOf = (seed) => {
+    const c = new OrbitalStackCore(seed);
+    c.start();
+    const types = [];
+    for (let i = 0; i < 7; i += 1) { types.push(c.observe().activePiece); c.hardDrop(); }
+    return types;
+  };
+  const bag = bagOf(20260203);
+  assert.equal(new Set(bag).size, 7);
+  assert.deepEqual(bag, bagOf(20260203));
+  assert.notDeepEqual(bag, bagOf(20260204));
+
+  // Hard drop locks the O piece at the bottom and scores 2 per moved row.
+  const dropper = new OrbitalStackCore(20260203);
+  dropper.start();
+  dropper.hardDrop();
+  const dropped = dropper.observe();
+  assert.equal(dropped.lockedCells, 4);
+  assert.equal(dropped.score, 36);
+  assert.equal(dropped.activePiece, 'T');
+  assert.equal(dropped.lines, 0);
+
+  // Complete rows clear, add 100 * level per row and level up each 10 lines.
+  const clearer = new OrbitalStackCore(20260203);
+  clearer.start();
+  clearer.grid[19] = Array(10).fill('J');
+  clearer._clearLines();
+  assert.equal(clearer.observe().lines, 1);
+  assert.equal(clearer.observe().score, 100);
+  assert.equal(clearer.observe().lockedCells, 0);
+  const leveller = new OrbitalStackCore(20260203);
+  leveller.start();
+  for (let r = 10; r < 20; r += 1) leveller.grid[r] = Array(10).fill('J');
+  leveller._clearLines();
+  assert.equal(leveller.observe().lines, 10);
+  assert.equal(leveller.observe().score, 1000);
+  assert.equal(leveller.observe().level, 2);
+  assert.ok(leveller._gravityInterval() < 0.8, 'level up speeds up gravity');
+
+  // Same seed and drop sequence replay identically; seed changes the bag.
+  const replay = (seed) => {
+    const c = new OrbitalStackCore(seed);
+    c.start();
+    for (let i = 0; i < 11 && !c.observe().gameOver; i += 1) c.hardDrop();
+    return digest(c);
+  };
+  assert.equal(replay(20260203), replay(20260203));
+  assert.notEqual(replay(20260203), replay(20260204));
+
+  // Snapshot/restore reproduces state and immediate fixed-step evolution.
+  const base = new OrbitalStackCore(20260203);
+  base.start();
+  base.hardDrop();
+  base.hardDrop();
+  const snap = JSON.parse(JSON.stringify(base.snapshot()));
+  const restored = new OrbitalStackCore(99);
+  restored.restore(snap);
+  assert.equal(digest(restored), digest(base));
+  base.step(10);
+  restored.step(10);
+  assert.equal(digest(restored), digest(base));
+});
+
+test('orbital-stack core: spawn collision freezes gameplay and restart resets state', async () => {
+  const { OrbitalStackCore } = await load('orbital-stack');
+  const game = new OrbitalStackCore(20260203);
+  game.start();
+  let drops = 0;
+  while (!game.observe().gameOver && drops < 20) { game.hardDrop(); drops += 1; }
+  assert.equal(drops, 11);
+  const dead = game.observe();
+  assert.equal(dead.phase, 'gameover');
+  assert.equal(dead.gameOver, true);
+  assert.equal(dead.activePiece, '');
+  assert.equal(dead.lockedCells, 44);
+  assert.equal(dead.score, 194);
+  // Gameplay fields are frozen after game over; only time/ticks advance.
+  const frozen = { ...game.observe(), time: 0 };
+  game.step(30);
+  assert.deepEqual({ ...game.observe(), time: 0 }, frozen);
+  // Browser Enter calls restart(); counters reset with the same seeded bag.
+  game.restart();
+  const restarted = game.observe();
+  assert.equal(restarted.phase, 'playing');
+  assert.equal(restarted.activePiece, 'O');
+  assert.equal(restarted.activeX, 4);
+  assert.equal(restarted.activeY, 0);
+  assert.equal(restarted.lockedCells, 0);
+  assert.equal(restarted.score, 0);
+  assert.equal(restarted.lines, 0);
+  assert.equal(restarted.level, 1);
+  assert.equal(restarted.gameOver, false);
+});

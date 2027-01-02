@@ -1,0 +1,116 @@
+{
+  "taskId": "R14-WP06-003",
+  "game": "orbital-stack",
+  "provenance": {
+    "generator": "GameForge Forge develop loop (.agents/skills/gameforge-e2e/scripts/run.mjs) with model iagent/standard via https://iagent.iauto.com/v1",
+    "design": "experiments/wp06/designs/orbital-stack.design.json",
+    "initialScaffoldSource": "workspace/templates/2048/game.js (compact tracked scaffold; tetris template was too large and caused truncated output)",
+    "goals": [
+      "experiments/wp06/goals/orbital-stack.txt",
+      "experiments/wp06/goals/orbital-stack-compact.txt",
+      "experiments/wp06/goals/orbital-stack-repair.txt"
+    ],
+    "finalRun": "b202d0f9-36d1-438e-9ef6-69ac7f7333f1",
+    "finalSourceSha256": "68ef16381d2d6f9af054b5bd6865cbe0bb7c5c9275377fa627faac048651ab6f",
+    "finalDesignSha256": "312093782baee35b5dd56bb1332ff465fdeeb5939aa54c21314aadb4f5fd6762",
+    "finalContractSha256": "c0b708ae8ef1bdeea7975b49d1400161bd31812cc862acb2de3fb087f062c776",
+    "budgetPolicy": "each Forge develop run caps at maxAttempts=2 model calls and tokenBudget=20000 tokens; this game used 4 reserved calls / 36338 known tokens across 3 runs"
+  },
+  "runs": [
+    {
+      "run": "bdbe0a39-574f-4263-9b8a-48e7dd87270a",
+      "mode": "develop",
+      "status": "failed",
+      "model": "iagent/standard",
+      "provider": "iagent",
+      "baseUrl": "https://iagent.iauto.com/v1",
+      "sandbox": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+      "phase": "needs-human",
+      "modelCalls": 2,
+      "tokensUsed": 18565,
+      "failedStage": "needs-human",
+      "error": "No verified candidate",
+      "lastFailure": "Repair budget exhausted: Syntax validation failed: Unterminated template (1:3)",
+      "htmlSha": null,
+      "zipSha": null,
+      "designSha": "312093782baee35b5dd56bb1332ff465fdeeb5939aa54c21314aadb4f5fd6762",
+      "sessionId": "1cd6118a-c241-4385-a878-08dbdbfa5f14",
+      "runId": "132e84f1-f0b0-4049-84bb-e5375a803a9d",
+      "started": "2027-01-02T07:15:48.006Z",
+      "finished": "2027-01-02T07:16:16.073Z",
+      "workflowModelCalls": 2,
+      "workflowTokensUsed": 18565,
+      "tokenBudget": 20000
+    },
+    {
+      "run": "638de5ad-efbe-461e-816c-24b7f816f5c7",
+      "mode": "develop",
+      "status": "awaiting-approval",
+      "model": "iagent/standard",
+      "provider": "iagent",
+      "baseUrl": "https://iagent.iauto.com/v1",
+      "sandbox": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+      "phase": "awaiting-approval",
+      "modelCalls": 1,
+      "tokensUsed": 8480,
+      "failedStage": null,
+      "error": null,
+      "lastFailure": null,
+      "htmlSha": "3868e41f75c1ce79769bc42adad255f81a17fd5934755039f70f7237b7aa7e17",
+      "zipSha": "f75b3cc059f4601ef824efd2af34017fb05058f9619914707c719a1d1b0a186a",
+      "designSha": "312093782baee35b5dd56bb1332ff465fdeeb5939aa54c21314aadb4f5fd6762",
+      "sessionId": "76971d6a-7c16-4a03-9ea9-dc6ae565a555",
+      "runId": "f6b2cbf2-b58c-4e74-a12b-d5b9161ce55f",
+      "started": "2027-01-02T07:16:24.477Z",
+      "finished": "2027-01-02T07:16:48.246Z",
+      "workflowModelCalls": 1,
+      "workflowTokensUsed": 8480,
+      "tokenBudget": 20000
+    },
+    {
+      "run": "b202d0f9-36d1-438e-9ef6-69ac7f7333f1",
+      "mode": "develop",
+      "status": "awaiting-approval",
+      "model": "iagent/standard",
+      "provider": "iagent",
+      "baseUrl": "https://iagent.iauto.com/v1",
+      "sandbox": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+      "phase": "awaiting-approval",
+      "modelCalls": 1,
+      "tokensUsed": 9293,
+      "failedStage": null,
+      "error": null,
+      "lastFailure": null,
+      "htmlSha": "e2b53179a8392e398404c2562966f86ef7c2cd2c53d34f7c007272574a633831",
+      "zipSha": "f081129a46ca6802e58ff5df8d65f5d635a097e40456df58153c91bf3587988e",
+      "designSha": "312093782baee35b5dd56bb1332ff465fdeeb5939aa54c21314aadb4f5fd6762",
+      "sessionId": "8c3eb53b-7980-4bac-baea-6ea65774f1c7",
+      "runId": "497d4806-5dd0-415c-ac7d-408d7e914de4",
+      "started": "2027-01-02T07:17:05.034Z",
+      "finished": "2027-01-02T07:17:28.607Z",
+      "workflowModelCalls": 1,
+      "workflowTokensUsed": 9293,
+      "tokenBudget": 20000
+    }
+  ],
+  "usageTotals": {
+    "reservedModelCalls": 4,
+    "knownTokensUsed": 36338,
+    "unknownUsageCalls": 0
+  },
+  "verification": {
+    "coreTest": "node --test scripts/reference-games-core.test.mjs",
+    "dockerContract": "AI_GAME_SANDBOX_IMAGE=sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b node --experimental-strip-types workspace/reference-games/orbital-stack/tools/verify.mjs",
+    "contractScenarios": 6,
+    "batches": 1,
+    "reports": [
+      "orbital-stack-7218cd5b-b6c1-421c-beb8-7503d3bdd416.json"
+    ],
+    "status": "passed",
+    "knownLimitation": "Fresh seeded replay is identical and snapshot/restore reproduces the immediate state and next fixed ticks, but the generated core's mulberry32 closure state is not actually advanced into rngState; restore diverges after the next 7-bag refill. A single repair run b202d0f9 attempted to preserve RNG state but only made rngState a no-op field. Documented as an open limitation, not hidden."
+  },
+  "claims": [
+    "WP06"
+  ],
+  "summary": "Third autonomous reference game Orbital Stack (tetris genre) generated by Forge develop with iagent/standard. First run with the 17.9 KB tetris scaffold failed twice with truncated unterminated template output (4500-token output cap); retry with the compact 11.8 KB 2048 scaffold and explicit compact goal succeeded (1 call/8480 tokens). One bounded repair run (1 call/9293 tokens) attempted RNG snapshot preservation; final source kept as generated. Final candidate passes Forge compiled contract, 6-scenario Docker-isolated reference contract (boot, start-left, soft-drop, hard-drop score 36, 11-drop game over, Enter restart) and Node core/replay tests for fixed gravity, seeded 7-bag, hard drop, line/level clear and game over/restart; snapshot RNG limitation documented."
+}

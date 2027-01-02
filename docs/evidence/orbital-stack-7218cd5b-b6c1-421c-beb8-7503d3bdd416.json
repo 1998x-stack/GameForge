@@ -1,0 +1,2065 @@
+{
+  "schemaVersion": 1,
+  "runId": "7218cd5b-b6c1-421c-beb8-7503d3bdd416",
+  "contractName": "Orbital Stack: movement, hard drop, game over and restart [batch 1/1]",
+  "contractSha256": "a91b6aa57a1fd43466819db16ae6e4a2e7e4f0f01055e7b133df2c020c2bf8a6",
+  "gameSha256": "e2b53179a8392e398404c2562966f86ef7c2cd2c53d34f7c007272574a633831",
+  "seed": 20260203,
+  "startedAt": "2027-01-02T07:17:41.626Z",
+  "durationMs": 7803,
+  "status": "passed",
+  "scenarios": [
+    {
+      "id": "boot",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "canvas-size",
+            "minWidth": 460,
+            "minHeight": 600
+          },
+          "passed": true,
+          "detail": "visible canvas expected at least 460x600, observed 460x600 visible=true"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "menu"
+          },
+          "passed": true,
+          "detail": "phase expected \"menu\", observed \"menu\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lines",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lines expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "level",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "level expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lockedCells expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "wait",
+            "ms": 250
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.35
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "start-left",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activePiece",
+            "value": "O"
+          },
+          "passed": true,
+          "detail": "activePiece expected \"O\", observed \"O\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeX",
+            "value": 3
+          },
+          "passed": true,
+          "detail": "activeX expected 3, observed 3"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeY",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "activeY expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lockedCells expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.016666666666666666
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowLeft"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.18333333333333332
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.3333333333333333
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "soft-drop",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activePiece",
+            "value": "O"
+          },
+          "passed": true,
+          "detail": "activePiece expected \"O\", observed \"O\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeX",
+            "value": 4
+          },
+          "passed": true,
+          "detail": "activeX expected 4, observed 4"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeY",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "activeY expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "state-changed",
+            "key": "activeY"
+          },
+          "passed": true,
+          "detail": "activeY must change, before=-1 after=1"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lockedCells expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.11666666666666665
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "ArrowLeft"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.31666666666666665
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "ArrowRight"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.3333333333333333
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.4833333333333333
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "ArrowDown"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 1,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.49999999999999994
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 1,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.6500000000000004
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "hard-drop",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activePiece",
+            "value": "T"
+          },
+          "passed": true,
+          "detail": "activePiece expected \"T\", observed \"T\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 4
+          },
+          "passed": true,
+          "detail": "lockedCells expected 4, observed 4"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 36
+          },
+          "passed": true,
+          "detail": "score expected 36, observed 36"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lines",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lines expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.08333333333333333
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.31666666666666665
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "game-over",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "gameover"
+          },
+          "passed": true,
+          "detail": "phase expected \"gameover\", observed \"gameover\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "gameOver",
+            "value": true
+          },
+          "passed": true,
+          "detail": "gameOver expected true, observed true"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 44
+          },
+          "passed": true,
+          "detail": "lockedCells expected 44, observed 44"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 194
+          },
+          "passed": true,
+          "detail": "score expected 194, observed 194"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lines",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lines expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activePiece",
+            "value": ""
+          },
+          "passed": true,
+          "detail": "activePiece expected \"\", observed \"\""
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.11666666666666665
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.15
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.31666666666666665
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 68,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "Z",
+            "lockedCells": 8,
+            "gameOver": false,
+            "time": 0.3333333333333333
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 68,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "Z",
+            "lockedCells": 8,
+            "gameOver": false,
+            "time": 0.4833333333333333
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 68,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "Z",
+            "lockedCells": 8,
+            "gameOver": false,
+            "time": 0.4833333333333333
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 96,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 12,
+            "gameOver": false,
+            "time": 0.6500000000000004
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 96,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 12,
+            "gameOver": false,
+            "time": 0.6500000000000004
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 120,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "J",
+            "lockedCells": 16,
+            "gameOver": false,
+            "time": 0.8000000000000008
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 120,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "J",
+            "lockedCells": 16,
+            "gameOver": false,
+            "time": 0.8166666666666675
+          }
+        },
+        {
+          "index": 11,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 140,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 20,
+            "gameOver": false,
+            "time": 0.966666666666668
+          }
+        },
+        {
+          "index": 12,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 140,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 20,
+            "gameOver": false,
+            "time": 0.9833333333333347
+          }
+        },
+        {
+          "index": 13,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 158,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 24,
+            "gameOver": false,
+            "time": 1.1333333333333342
+          }
+        },
+        {
+          "index": 14,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 172,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 28,
+            "gameOver": false,
+            "time": 1.1500000000000008
+          }
+        },
+        {
+          "index": 15,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 172,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 28,
+            "gameOver": false,
+            "time": 1.3000000000000003
+          }
+        },
+        {
+          "index": 16,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 182,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 32,
+            "gameOver": false,
+            "time": 1.3166666666666669
+          }
+        },
+        {
+          "index": 17,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 182,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 32,
+            "gameOver": false,
+            "time": 1.4666666666666663
+          }
+        },
+        {
+          "index": 18,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 182,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 32,
+            "gameOver": false,
+            "time": 1.4666666666666663
+          }
+        },
+        {
+          "index": 19,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 190,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 36,
+            "gameOver": false,
+            "time": 1.6333333333333324
+          }
+        },
+        {
+          "index": 20,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 190,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 36,
+            "gameOver": false,
+            "time": 1.6333333333333324
+          }
+        },
+        {
+          "index": 21,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 40,
+            "gameOver": false,
+            "time": 1.7999999999999985
+          }
+        },
+        {
+          "index": 22,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 40,
+            "gameOver": false,
+            "time": 1.7999999999999985
+          }
+        },
+        {
+          "index": 23,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 44,
+            "gameOver": true,
+            "time": 1.949999999999998
+          }
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "id": "restart",
+      "status": "passed",
+      "checks": [
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "phase",
+            "value": "playing"
+          },
+          "passed": true,
+          "detail": "phase expected \"playing\", observed \"playing\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activePiece",
+            "value": "O"
+          },
+          "passed": true,
+          "detail": "activePiece expected \"O\", observed \"O\""
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeX",
+            "value": 4
+          },
+          "passed": true,
+          "detail": "activeX expected 4, observed 4"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "activeY",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "activeY expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lockedCells",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lockedCells expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "score",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "score expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "lines",
+            "value": 0
+          },
+          "passed": true,
+          "detail": "lines expected 0, observed 0"
+        },
+        {
+          "assertion": {
+            "type": "state-equals",
+            "key": "level",
+            "value": 1
+          },
+          "passed": true,
+          "detail": "level expected 1, observed 1"
+        },
+        {
+          "assertion": {
+            "type": "game-over",
+            "expected": false
+          },
+          "passed": true,
+          "detail": "game-over expected false, observed false"
+        },
+        {
+          "assertion": {
+            "type": "no-errors"
+          },
+          "passed": true,
+          "detail": "page errors: 0"
+        }
+      ],
+      "trace": [
+        {
+          "index": 0,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "menu",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.13333333333333333
+          }
+        },
+        {
+          "index": 1,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.15
+          }
+        },
+        {
+          "index": 2,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.16666666666666666
+          }
+        },
+        {
+          "index": 3,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.31666666666666665
+          }
+        },
+        {
+          "index": 4,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 36,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 4,
+            "gameOver": false,
+            "time": 0.31666666666666665
+          }
+        },
+        {
+          "index": 5,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 68,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "Z",
+            "lockedCells": 8,
+            "gameOver": false,
+            "time": 0.4833333333333333
+          }
+        },
+        {
+          "index": 6,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 68,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "Z",
+            "lockedCells": 8,
+            "gameOver": false,
+            "time": 0.4833333333333333
+          }
+        },
+        {
+          "index": 7,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 96,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 12,
+            "gameOver": false,
+            "time": 0.6500000000000004
+          }
+        },
+        {
+          "index": 8,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 96,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 12,
+            "gameOver": false,
+            "time": 0.6500000000000004
+          }
+        },
+        {
+          "index": 9,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 120,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "J",
+            "lockedCells": 16,
+            "gameOver": false,
+            "time": 0.8166666666666675
+          }
+        },
+        {
+          "index": 10,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 120,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "J",
+            "lockedCells": 16,
+            "gameOver": false,
+            "time": 0.8166666666666675
+          }
+        },
+        {
+          "index": 11,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 140,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 20,
+            "gameOver": false,
+            "time": 0.966666666666668
+          }
+        },
+        {
+          "index": 12,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 140,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 20,
+            "gameOver": false,
+            "time": 0.9833333333333347
+          }
+        },
+        {
+          "index": 13,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 158,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 24,
+            "gameOver": false,
+            "time": 1.1333333333333342
+          }
+        },
+        {
+          "index": 14,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 172,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 28,
+            "gameOver": false,
+            "time": 1.1500000000000008
+          }
+        },
+        {
+          "index": 15,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 172,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 28,
+            "gameOver": false,
+            "time": 1.3000000000000003
+          }
+        },
+        {
+          "index": 16,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 172,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "T",
+            "lockedCells": 28,
+            "gameOver": false,
+            "time": 1.3000000000000003
+          }
+        },
+        {
+          "index": 17,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 182,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 32,
+            "gameOver": false,
+            "time": 1.4666666666666663
+          }
+        },
+        {
+          "index": 18,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 182,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": -1,
+            "activePiece": "I",
+            "lockedCells": 32,
+            "gameOver": false,
+            "time": 1.4666666666666663
+          }
+        },
+        {
+          "index": 19,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 190,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 36,
+            "gameOver": false,
+            "time": 1.6333333333333324
+          }
+        },
+        {
+          "index": 20,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 190,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "S",
+            "lockedCells": 36,
+            "gameOver": false,
+            "time": 1.6333333333333324
+          }
+        },
+        {
+          "index": 21,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 40,
+            "gameOver": false,
+            "time": 1.7833333333333319
+          }
+        },
+        {
+          "index": 22,
+          "action": {
+            "type": "key",
+            "key": "Space"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": 3,
+            "activeY": 0,
+            "activePiece": "L",
+            "lockedCells": 40,
+            "gameOver": false,
+            "time": 1.7999999999999985
+          }
+        },
+        {
+          "index": 23,
+          "action": {
+            "type": "wait",
+            "ms": 150
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "gameover",
+            "score": 194,
+            "lines": 0,
+            "level": 1,
+            "activeX": -1,
+            "activeY": -1,
+            "activePiece": "",
+            "lockedCells": 44,
+            "gameOver": true,
+            "time": 1.949999999999998
+          }
+        },
+        {
+          "index": 24,
+          "action": {
+            "type": "key",
+            "key": "Enter"
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.016666666666666666
+          }
+        },
+        {
+          "index": 25,
+          "action": {
+            "type": "wait",
+            "ms": 200
+          },
+          "state": {
+            "_canvas": {
+              "width": 460,
+              "height": 600,
+              "visible": true
+            },
+            "phase": "playing",
+            "score": 0,
+            "lines": 0,
+            "level": 1,
+            "activeX": 4,
+            "activeY": 0,
+            "activePiece": "O",
+            "lockedCells": 0,
+            "gameOver": false,
+            "time": 0.21666666666666665
+          }
+        }
+      ],
+      "pageErrors": []
+    }
+  ],
+  "identity": {
+    "task": "playtest",
+    "attempt": 1,
+    "source": "e2b53179a8392e398404c2562966f86ef7c2cd2c53d34f7c007272574a633831",
+    "candidate": "e2b53179a8392e398404c2562966f86ef7c2cd2c53d34f7c007272574a633831",
+    "evaluator": "docker:88d2dbe309a6fc2f77d80da75cc5b53a17b1df4a3086ad195e89e2c73442df03",
+    "image": "sha256:36f5f7fad6b9cc1e3cf5ab109af86d8c82f77f9f6026dbdd6da1595a652b509b",
+    "seed": 20260203
+  }
+}

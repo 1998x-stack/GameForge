@@ -1,0 +1,532 @@
+{
+  "schemaVersion": 1,
+  "name": "Orbital Stack: movement, hard drop, game over and restart",
+  "seed": 20260203,
+  "viewport": {
+    "width": 600,
+    "height": 720
+  },
+  "scenarios": [
+    {
+      "id": "boot",
+      "name": "Canvas and menu initialize",
+      "actions": [
+        {
+          "type": "wait",
+          "ms": 250
+        }
+      ],
+      "assertions": [
+        {
+          "type": "canvas-size",
+          "minWidth": 460,
+          "minHeight": 600
+        },
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "menu"
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lines",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "level",
+          "value": 1
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 0
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "start-left",
+      "name": "Space starts with the seeded O piece and ArrowLeft moves it left",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "activePiece",
+          "value": "O"
+        },
+        {
+          "type": "state-equals",
+          "key": "activeX",
+          "value": 3
+        },
+        {
+          "type": "state-equals",
+          "key": "activeY",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 0
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "soft-drop",
+      "name": "ArrowRight returns and ArrowDown soft-drops one row",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowLeft"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "ArrowDown"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "activePiece",
+          "value": "O"
+        },
+        {
+          "type": "state-equals",
+          "key": "activeX",
+          "value": 4
+        },
+        {
+          "type": "state-equals",
+          "key": "activeY",
+          "value": 1
+        },
+        {
+          "type": "state-changed",
+          "key": "activeY"
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 0
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "hard-drop",
+      "name": "Space hard-drops and locks the first piece for 36 points",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "activePiece",
+          "value": "T"
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 4
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 36
+        },
+        {
+          "type": "state-equals",
+          "key": "lines",
+          "value": 0
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "game-over",
+      "name": "Eleven stacked hard drops collide at spawn and end the game",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "gameover"
+        },
+        {
+          "type": "state-equals",
+          "key": "gameOver",
+          "value": true
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 44
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 194
+        },
+        {
+          "type": "state-equals",
+          "key": "lines",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "activePiece",
+          "value": ""
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    },
+    {
+      "id": "restart",
+      "name": "Enter after game over restarts a fresh seeded run",
+      "actions": [
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Space"
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "Enter"
+        },
+        {
+          "type": "wait",
+          "ms": 200
+        }
+      ],
+      "assertions": [
+        {
+          "type": "state-equals",
+          "key": "phase",
+          "value": "playing"
+        },
+        {
+          "type": "state-equals",
+          "key": "activePiece",
+          "value": "O"
+        },
+        {
+          "type": "state-equals",
+          "key": "activeX",
+          "value": 4
+        },
+        {
+          "type": "state-equals",
+          "key": "activeY",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lockedCells",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "score",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "lines",
+          "value": 0
+        },
+        {
+          "type": "state-equals",
+          "key": "level",
+          "value": 1
+        },
+        {
+          "type": "game-over",
+          "expected": false
+        },
+        {
+          "type": "no-errors"
+        }
+      ]
+    }
+  ]
+}

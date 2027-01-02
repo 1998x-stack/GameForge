@@ -22,6 +22,7 @@
 | [部署指南](./deployment.md) | 本地开发、生产部署、GitHub Pages、环境变量 |
 | [累计知识索引](./knowledge/README.md) | GF-022 经验教训 → 回归测试 → 提交 → 证据的可校验索引 |
 | [受控知识迁移实验](./experiments/knowledge-transfer.md) | GF-023 A/B/C 预注册、离线桩、BLOCKED 与统计校验机制 |
+| [自主参考游戏（WP06）](./reference-games.md) | 三个 iagent/standard 自主游戏及其契约、重放与证据 |
 
 ## 快速开始
 
