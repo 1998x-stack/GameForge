@@ -228,6 +228,14 @@ describe('provider fetch and budget guards', () => {
     }
   });
 
+  it('keeps client-imported provider helpers free of Node filesystem modules', () => {
+    const provider = fs.readFileSync(path.join(process.cwd(), 'lib/provider.ts'), 'utf8');
+    const baseUrl = fs.readFileSync(path.join(process.cwd(), 'lib/security/base-url.ts'), 'utf8');
+    expect(provider).toContain("@/lib/security/base-url");
+    expect(provider).not.toContain('@/lib/security/validation');
+    expect(baseUrl).not.toMatch(/from ['"](?:node:)?(?:fs|path|crypto)['"]/);
+  });
+
   it('estimates missing usage conservatively for CJK output', async () => {
     const { createProductionLoopDriver } = await import('@/lib/agent-loop/adapter');
     create.mockReset();

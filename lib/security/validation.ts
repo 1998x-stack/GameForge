@@ -17,23 +17,7 @@ export function validateRepoName(value: string): string {
 }
 
 export { containsSecret, redactError, redactSecrets, secretValues } from './secrets';
-
-export function validateBaseUrl(value: string, allowedHosts: readonly string[]): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error('Invalid provider base URL');
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname.includes('..') ||
-      parsed.search || parsed.hash || parsed.href.includes('?')) {
-    throw new Error('Provider base URL must be a plain HTTPS endpoint without credentials or query parameters');
-  }
-  if (!allowedHosts.includes(parsed.host)) {
-    throw new Error(`Provider base URL is not allowed: ${parsed.host}`);
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
+export { validateBaseUrl } from './base-url';
 
 export function isSensitiveWorkspacePath(userPath: string): boolean {
   const segments = userPath.split(/[\\/]+/).filter(Boolean);

@@ -1,5 +1,5 @@
 import { CONFIG } from '@/lib/config';
-import { validateBaseUrl } from '@/lib/security/validation';
+import { validateBaseUrl } from '@/lib/security/base-url';
 
 export type ProviderName = 'deepseek' | 'iagent';
 
