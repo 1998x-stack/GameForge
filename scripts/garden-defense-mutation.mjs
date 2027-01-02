@@ -142,11 +142,11 @@ try {
     const failedChecks = result.checks?.filter((c) => c.status === 'behavior-failed').map((c) => c.id) ?? [];
     let status;
     if (result.status === 'invalid') status = 'invalid';
-    else if (targeted?.status === 'passed' && failedChecks.length === 0) status = 'survived';
     else if (targeted?.status === 'behavior-failed') status = 'killed';
-    // A mutant that breaks a different invariant than its declared target is
-    // still killed semantically, but recorded as collateral for review.
-    else if (failedChecks.length > 0) status = 'killed';
+    // A mutant whose declared target check still passes only breaks something
+    // else: record it as collateral so a target miss can never be counted as a
+    // kill (critical misses must stay visible).
+    else if (failedChecks.length > 0) status = 'collateral';
     else status = 'survived';
     rows.push({
       id, target, critical, sha256: hash(changed), status, failedChecks,
@@ -169,6 +169,7 @@ try {
     invalid: rows.filter((r) => r.status === 'invalid').map((r) => r.id),
     killed: killed.length,
     survived: rows.filter((r) => r.status === 'survived').map((r) => r.id),
+    collateral: rows.filter((r) => r.status === 'collateral').map((r) => r.id),
     mutationScore: score,
     criticalMisses,
     rows,
@@ -177,7 +178,7 @@ try {
   if (output) fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   console.log(JSON.stringify({
     total: report.total, valid: report.valid, killed: report.killed,
-    survived: report.survived, invalid: report.invalid,
+    survived: report.survived, collateral: report.collateral, invalid: report.invalid,
     mutationScore: report.mutationScore, criticalMisses: report.criticalMisses,
   }, null, 2));
   if (valid.length < 25 || score < 0.9 || criticalMisses.length) process.exitCode = 1;

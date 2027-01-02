@@ -128,9 +128,14 @@ async function main() {
       const h1 = new Engine(seed); h1.restore(midSnap);
       const h2 = new Engine(seed); h2.restore(midSnap);
       if (digest(h1.snapshot()) !== midDigest) localMismatch += 1;
-      for (let i = 0; i < 300; i += 1) { g.tick(DT); h1.tick(DT); }
-      if (digest(g.snapshot()) !== digest(h1.snapshot())) localMismatch += 1;
-      if (digest(g.snapshot()) === digest(midDigest)) localMismatch += 1; // sanity
+      for (let i = 0; i < 300; i += 1) { g.tick(DT); h1.tick(DT); h2.tick(DT); }
+      const restoredDigest = digest(h1.snapshot());
+      if (digest(g.snapshot()) !== restoredDigest) localMismatch += 1;
+      // The second restored instance must stay in lockstep with the first.
+      if (digest(h2.snapshot()) !== restoredDigest) localMismatch += 1;
+      // Sanity: stepping 300 ticks must actually change the state, otherwise
+      // the comparison above would be vacuous.
+      if (restoredDigest === midDigest) localMismatch += 1;
       checkpointsChecked += 1;
 
       if (localMismatch) mismatches += localMismatch;
