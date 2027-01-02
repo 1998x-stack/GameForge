@@ -51,6 +51,7 @@ async function createRepoApi(
 ): Promise<{ html_url: string; full_name: string }> {
   const res = await fetch('https://api.github.com/user/repos', {
     method: 'POST',
+    redirect: 'error',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -82,6 +83,7 @@ async function enablePagesApi(
     `https://api.github.com/repos/${owner}/${repo}/pages`,
     {
       method: 'POST',
+      redirect: 'error',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
@@ -112,6 +114,7 @@ async function getPagesUrlApi(
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/pages`,
       {
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/vnd.github+json',

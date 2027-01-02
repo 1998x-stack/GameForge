@@ -28,12 +28,26 @@ export function containsSecret(value: string, source?: SecretSource | null): boo
   return secretValues(source).some((secret) => value.includes(secret));
 }
 
-/** Redact an error's message (or a string) against a config's secrets. */
+/**
+ * Flatten an error and its `cause` chain into one redacted string. Node's
+ * undici/fetch errors keep the real detail in `cause`, so redacting only
+ * `error.message` would leave the secret-bearing part of the chain intact for
+ * anything that later prints `cause` or `stack`.
+ */
 export function redactError(error: unknown, source?: SecretSource | null, fallback = 'Unknown error'): string {
-  const message = error instanceof Error
-    ? error.message
-    : typeof error === 'string' && error
-      ? error
-      : fallback;
-  return redactSecrets(message || fallback, secretValues(source));
+  const secrets = secretValues(source);
+  const parts: string[] = [];
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    const message = current instanceof Error
+      ? current.message
+      : typeof current === 'string' ? current : '';
+    if (message) parts.push(message);
+    current = current instanceof Error ? (current as Error & { cause?: unknown }).cause : undefined;
+  }
+  const text = parts.join(' | ').replace(/\s+/g, ' ').trim();
+  return redactSecrets(text || fallback, secrets);
 }

@@ -75,6 +75,14 @@ describe('shared secret handling', () => {
     expect(message).toBe('bad [REDACTED] and [REDACTED]');
   });
 
+  it('redacts secrets hidden in an error cause chain', () => {
+    const config = { apiKey: 'sk-caused-secret' };
+    const root = new Error('fetch failed', { cause: new Error('header Authorization: Bearer sk-caused-secret') });
+    const message = redactError(root, config);
+    expect(message).not.toContain('sk-caused-secret');
+    expect(message).toContain('fetch failed');
+    expect(message).toContain('[REDACTED]');
+  });
   it('falls back when the thrown value carries no message', () => {
     expect(redactError(undefined, { apiKey: 'sk-test-value' }, 'Internal server error')).toBe('Internal server error');
     expect(redactError('', { apiKey: 'sk-test-value' }, 'Fallback')).toBe('Fallback');

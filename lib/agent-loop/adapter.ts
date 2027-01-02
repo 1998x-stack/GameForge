@@ -1,6 +1,6 @@
 import { CONFIG } from '@/lib/config';
 import { providerEndpoint, providerFetch, providerLabel, withProviderExtras } from '@/lib/provider';
-import { redactError } from '@/lib/security/secrets';
+import { containsSecret, redactError } from '@/lib/security/secrets';
 import OpenAI from 'openai';
 import { buildGame } from '@/lib/build/packager';
 import { runIsolatedQuality } from '@/lib/sandbox/runner';
@@ -84,7 +84,7 @@ export function createProductionLoopDriver(root: string, config: AgentConfig): L
         const spent = result.usage?.total_tokens ? ` (used ${result.usage.total_tokens} tokens)` : '';
         throw new Error('Empty or oversized model source' + spent);
       }
-      if ([config.apiKey, config.githubToken].some(secret => secret && source.includes(secret))) {
+      if (containsSecret(source, config)) {
         throw new Error('Unsafe model output');
       }
       const usage = result.usage?.total_tokens;

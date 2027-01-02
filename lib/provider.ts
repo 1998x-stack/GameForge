@@ -61,7 +61,8 @@ export function withProviderExtras<T extends object>(provider: string, params: T
  * allow-listed endpoint host, since redirects could forward credentials. */
 export function providerFetch(): typeof fetch {
   return ((input: RequestInfo | URL, init?: RequestInit) => {
-    if (init && 'redirect' in init) return fetch(input, init);
+    // Callers cannot opt back into following a redirect: that would forward
+    // the provider credential to whatever host the 30x response names.
     return fetch(input, { ...init, redirect: 'error' });
   }) as typeof fetch;
 }

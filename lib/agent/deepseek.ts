@@ -14,6 +14,7 @@ import { getOpenAITools, toolRegistry } from './tools';
 import { executeTool } from './tool-kernel';
 import { CONFIG } from '@/lib/config';
 import { providerEndpoint, providerFetch, withProviderExtras } from '@/lib/provider';
+import { redactError } from '@/lib/security/secrets';
 
 function toOpenAIMessages(
   messages: AgentMessage[],
@@ -227,17 +228,19 @@ export class DeepSeekAgent implements AgentSession {
       const toolResults = await this.executeToolCalls(responseMessage.tool_calls!, signal);
 
       for (const result of toolResults) {
+        const safeResult = redactError(result.result, this.config, '');
+        const safeError = result.error ? redactError(result.error, this.config) : undefined;
         this.messages.push({
           role: 'tool',
-          content: result.error ? `Error: ${result.error}` : result.result,
+          content: safeError ? `Error: ${safeError}` : safeResult,
           tool_call_id: result.id,
         });
 
         await onEvent?.({
           type: 'tool_result',
           name: result.name,
-          result: result.result,
-          error: result.error,
+          result: safeResult,
+          error: safeError,
         });
       }
     }
@@ -283,9 +286,9 @@ export class DeepSeekAgent implements AgentSession {
         const result = await this.invokeTool(name, args, signal);
         results.push({ id, name, result });
       } catch (err: unknown) {
-        const errorMsg =
-          err instanceof Error ? err.message : String(err);
-        results.push({ id, name, result: '', error: errorMsg });
+        // Single funnel for tool failures: every error that reaches the client
+        // event stream or the persisted message history is redacted here.
+        results.push({ id, name, result: '', error: redactError(err, this.config) });
       }
     }
 

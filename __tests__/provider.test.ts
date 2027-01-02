@@ -210,7 +210,7 @@ describe('iAgent multi-turn reasoning echo', () => {
 });
 
 describe('provider fetch and budget guards', () => {
-  it('forces SDK fetches to reject redirects while honoring explicit init', async () => {
+  it('always rejects redirects even when a caller passes an explicit redirect option', async () => {
     const calls: Array<{ init?: RequestInit }> = [];
     const original = globalThis.fetch;
     globalThis.fetch = vi.fn(async (_input: unknown, init?: RequestInit) => {
@@ -222,7 +222,7 @@ describe('provider fetch and budget guards', () => {
       await custom('https://api.deepseek.com/v1', { method: 'POST' });
       await custom('https://api.deepseek.com/v1', { method: 'POST', redirect: 'follow' });
       expect(calls[0].init?.redirect).toBe('error');
-      expect(calls[1].init?.redirect).toBe('follow');
+      expect(calls[1].init?.redirect).toBe('error');
     } finally {
       globalThis.fetch = original;
     }
