@@ -162,6 +162,25 @@ describe('Stage 2.3 resumable agent repair loop', () => {
     expect(state.phase).toBe('needs-human');
     expect(state.lastFailure).toContain('digest');
   });
+  it('rejects a report whose evaluator identity does not match the runner', async () => {
+    const root = setup();
+    beginLoop(root, { goal: 'Implement reliable evaluator identity' });
+    const base = driver(root);
+    const d: LoopDriver = {
+      ...base,
+      test: vi.fn(async (html, contract, context) => {
+        const result = await base.test(html, contract, context);
+        const file = path.join(root, result.reportPath);
+        const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+        report.identity.evaluator = 'unexpected-evaluator';
+        fs.writeFileSync(file, JSON.stringify(report));
+        return result;
+      }),
+    };
+    const state = await until(root, d, 'awaiting-approval');
+    expect(state.phase).toBe('needs-human');
+    expect(state.lastFailure).toContain('identity');
+  });
   it('detects external editing and refuses destructive rollback', async () => {
     const root = setup();
     beginLoop(root, { goal: 'Add more features safely' });

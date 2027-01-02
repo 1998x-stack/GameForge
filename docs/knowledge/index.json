@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2027-01-02",
+  "entries": [
+    {
+      "id": "gf-025-provider-credential-binding",
+      "title": "Credentials can only reach their own provider host",
+      "lesson": "Every provider client resolves its endpoint through providerEndpoint(), which allow-lists the HTTPS host and rejects a host belonging to another provider. A DeepSeek key can never be sent to the iAgent endpoint (or the reverse), and model ids must stay scoped to their provider.",
+      "scope": "provider/security",
+      "tests": [
+        {
+          "file": "__tests__/security.test.ts",
+          "name": "resolves the default endpoint per provider and rejects mismatched hosts"
+        },
+        {
+          "file": "__tests__/provider.test.ts",
+          "name": "infers the provider from the allow-listed endpoint host"
+        }
+      ],
+      "commits": [
+        "338d83928b688feee3935339cd144b9ca4eb0175"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp01-wp02-002.json"
+      ],
+      "tags": [
+        "provider",
+        "credentials",
+        "security",
+        "GF-025"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-006-shared-redaction-tool-error-funnel",
+      "title": "Redact secrets through one shared helper and one tool-error funnel",
+      "lesson": "Provider and tool errors are redacted by lib/security/secrets.ts, including the error cause chain. DeepSeekAgent redacts tool results and failures once before they reach the SSE stream or persisted message history, so ad-hoc per-callsite secret lists cannot regress.",
+      "scope": "security/redaction",
+      "tests": [
+        {
+          "file": "__tests__/security.test.ts",
+          "name": "detects and redacts every configured secret in errors"
+        },
+        {
+          "file": "__tests__/security.test.ts",
+          "name": "redacts secrets hidden in an error cause chain"
+        }
+      ],
+      "commits": [
+        "338d83928b688feee3935339cd144b9ca4eb0175",
+        "148dffcd25d6b396bf8e88da90b940fae51e531d"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp01-wp02-002.json",
+        "docs/evidence/r1.4-wp01-wp02-003.json"
+      ],
+      "tags": [
+        "security",
+        "redaction",
+        "tools",
+        "GF-006"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-005-no-credential-redirects",
+      "title": "Credential-bearing fetches must not follow redirects",
+      "lesson": "Provider SDK fetches and GitHub bearer-token API calls force redirect:'error' with no caller override. A 30x response must not be able to forward an API key or token to another host; endpoints also reject query strings, fragments and embedded credentials.",
+      "scope": "provider/security",
+      "tests": [
+        {
+          "file": "__tests__/provider.test.ts",
+          "name": "always rejects redirects even when a caller passes an explicit redirect option"
+        },
+        {
+          "file": "__tests__/security.test.ts",
+          "name": "rejects query strings, fragments and embedded credentials in base URLs"
+        }
+      ],
+      "commits": [
+        "2033464b430dc6b17598a7b826f1f7b1351d0128",
+        "148dffcd25d6b396bf8e88da90b940fae51e531d"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp01-wp02-001.json",
+        "docs/evidence/r1.4-wp01-wp02-003.json"
+      ],
+      "tags": [
+        "security",
+        "redirect",
+        "provider",
+        "GF-005"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-002-over-budget-candidate-preserved",
+      "title": "Keep the paid candidate when usage exceeds the reserved token budget",
+      "lesson": "When a provider response reports more tokens than remain, write the complete source while the generation reservation is still valid, clamp tokensUsed to tokenBudget and record the overage in tokensOverBudget. The checkpoint stays loadable and the loop stops instead of starting another paid call.",
+      "scope": "forge/budget",
+      "tests": [
+        {
+          "file": "__tests__/agent-loop.test.ts",
+          "name": "saves a paid over-budget candidate and keeps the checkpoint loadable"
+        },
+        {
+          "file": "__tests__/provider.test.ts",
+          "name": "estimates missing usage conservatively for CJK output"
+        }
+      ],
+      "commits": [
+        "2033464b430dc6b17598a7b826f1f7b1351d0128",
+        "eb683f661e2676b146eb9fed59752d69103a2553"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp01-wp02-001.json",
+        "docs/evidence/r1.4-wp03-wp04-002.json"
+      ],
+      "tags": [
+        "forge",
+        "budget",
+        "checkpoint",
+        "GF-002",
+        "GF-024"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-012-report-digest-binds-evaluator-identity",
+      "title": "Bind report digests to the evaluator and image identity",
+      "lesson": "Accepting a passing playtest requires the report identity tuple (task, attempt, source, candidate, seed, evaluator, image) to match host state. A stale report produced by another evaluator or even development Chromium must not satisfy a Docker-gated run.",
+      "scope": "evidence/identity",
+      "tests": [
+        {
+          "file": "__tests__/agent-loop.test.ts",
+          "name": "requires matching report digest before accepting a test result"
+        },
+        {
+          "file": "__tests__/agent-loop.test.ts",
+          "name": "rejects a report whose evaluator identity does not match the runner"
+        },
+        {
+          "file": "__tests__/playtest-retention.test.ts",
+          "name": "derives every field on the host from the candidate and evaluator"
+        }
+      ],
+      "commits": [
+        "eb683f661e2676b146eb9fed59752d69103a2553"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp03-wp04-002.json"
+      ],
+      "tags": [
+        "evidence",
+        "identity",
+        "evaluator",
+        "GF-012"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-015-screenshot-failure-keeps-failed",
+      "title": "Optional screenshot capture must not mask a failed verdict",
+      "lesson": "Screenshot evidence is best effort. If capture throws after a gameplay assertion failed, the scenario remains failed; one precedence policy (failed > incomplete > passed) is shared by the aggregate evaluator and the legacy runtime report.",
+      "scope": "playtest/quality",
+      "tests": [
+        {
+          "file": "__tests__/quality-runner.test.ts",
+          "name": "keeps a failed scenario failed when screenshot capture throws"
+        },
+        {
+          "file": "__tests__/game-contract.test.ts",
+          "name": "handles incomplete and failed scenarios conservatively"
+        }
+      ],
+      "commits": [
+        "eb683f661e2676b146eb9fed59752d69103a2553"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp03-wp04-002.json",
+        "docs/game-quality-contract.md"
+      ],
+      "tags": [
+        "playtest",
+        "quality",
+        "screenshot",
+        "GF-015"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-015-playtest-artifact-in-flight-protection",
+      "title": "Protect in-flight playtest artifacts from concurrent pruning",
+      "lesson": "Retention keeps the newest reports plus every report named by an active run and its per-run in-progress markers, so a concurrent prune cannot delete captures the running scenario still needs. Stale markers expire.",
+      "scope": "playtest/retention",
+      "tests": [
+        {
+          "file": "__tests__/playtest-retention.test.ts",
+          "name": "protects an explicitly named in-flight run and its captures"
+        }
+      ],
+      "commits": [
+        "eb683f661e2676b146eb9fed59752d69103a2553"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp03-wp04-002.json",
+        "docs/game-quality-contract.md"
+      ],
+      "tags": [
+        "playtest",
+        "retention",
+        "concurrency",
+        "GF-015"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-010-mutation-target-only-kills",
+      "title": "Count a mutant killed only when its declared target check fails",
+      "lesson": "The mutation gate requires the declared target check to report behavior-failed. A mutant that only breaks other checks is reported as collateral and never counted as a kill, so critical misses stay visible in the gate result.",
+      "scope": "gates/mutation",
+      "tests": [
+        {
+          "file": "scripts/garden-defense-gates.test.mjs",
+          "name": "garden-defense mutation gate counts only declared target kills and reports collateral separately"
+        }
+      ],
+      "commits": [
+        "064d0013cb13136de867f6b840aba2c32679e817"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp04-003.json",
+        "docs/garden-defense.md"
+      ],
+      "tags": [
+        "mutation",
+        "gates",
+        "accounting",
+        "GF-010"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-013-replay-restore-lockstep",
+      "title": "Replay gates must step both restored instances and reject vacuous comparison",
+      "lesson": "Restore verification restores the mid-run snapshot into two fresh instances, steps the original and both restored instances forward, and compares digests. A sanity check rejects a comparison whose state never changed, so the check cannot pass vacuously.",
+      "scope": "gates/replay",
+      "tests": [
+        {
+          "file": "scripts/garden-defense-gates.test.mjs",
+          "name": "garden-defense replay gate checks fresh reruns and restored instances in lockstep"
+        }
+      ],
+      "commits": [
+        "76293c0f5f794f2b4586e3ea32d33171816214de",
+        "064d0013cb13136de867f6b840aba2c32679e817"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp04-001.json",
+        "docs/evidence/r1.4-wp04-003.json",
+        "docs/garden-defense.md"
+      ],
+      "tags": [
+        "replay",
+        "determinism",
+        "snapshot",
+        "GF-013",
+        "GF-014"
+      ],
+      "addedAt": "2027-01-02"
+    },
+    {
+      "id": "gf-009-garden-defense-fixed-tick-core",
+      "title": "Separate the DOM-free fixed 1/60 core from rendering, input and audio",
+      "lesson": "Garden Defense exports a DOM-free GardenCore stepped at 1/60 with a seeded RNG and snapshot/restore. The browser shell only adds rendering, click/keyboard input, audio and an optional fixed-step accumulator, so Node harnesses exercise the same rules the browser runs.",
+      "scope": "reference-game/determinism",
+      "tests": [
+        {
+          "file": "scripts/garden-defense-gates.test.mjs",
+          "name": "GardenCore steps at a fixed 1/60 tick and restores snapshots deterministically"
+        },
+        {
+          "file": "scripts/garden-defense-gates.test.mjs",
+          "name": "garden-defense golden oracle passes every declared family"
+        }
+      ],
+      "commits": [
+        "76293c0f5f794f2b4586e3ea32d33171816214de"
+      ],
+      "evidence": [
+        "docs/evidence/r1.4-wp04-001.json",
+        "docs/garden-defense.md"
+      ],
+      "tags": [
+        "garden-defense",
+        "determinism",
+        "core",
+        "GF-009"
+      ],
+      "addedAt": "2027-01-02"
+    }
+  ]
+}

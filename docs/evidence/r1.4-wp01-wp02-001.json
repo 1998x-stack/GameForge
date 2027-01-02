@@ -1,0 +1,12 @@
+{
+  "taskId": "R14-WP01-WP02-001",
+  "parentSha": "e6141e1bbeec62b7d62b5506df0843ee186c4939",
+  "expectedTree": "5712c7ce889c206f895452ddd83bfd2851724a16",
+  "commands": [
+    {"cmd": "npx tsc --noEmit", "exit": 0},
+    {"cmd": "npx next lint", "exit": 0, "note": "No ESLint warnings or errors"},
+    {"cmd": "npx vitest run --maxWorkers=2", "exit": 0, "note": "36 files passed, 9 skipped; 346 passed, 41 skipped"}
+  ],
+  "claims": ["GF-001", "GF-002", "GF-003", "GF-005", "GF-008", "GF-020", "GF-024"],
+  "summary": "Provider redirect hardening, plain HTTPS endpoint validation, conservative CJK token estimate, paid-candidate preservation on over-budget usage, preflight reservation fix, subagent AbortSignal + timer cleanup, aiDecision config wiring."
+}

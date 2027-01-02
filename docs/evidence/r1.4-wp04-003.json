@@ -1,0 +1,33 @@
+{
+  "taskId": "R14-WP04-003",
+  "parentSha": "eb683f661e2676b146eb9fed59752d69103a2553",
+  "attempt": 1,
+  "timestamp": "2027-01-02T06:17:16+00:00",
+  "artifacts": {
+    "scripts/garden-defense-mutation.mjs": "554b8b328122e6cd7b410d4ccfac999223ea6bfbfe9056d4b8064c9159d7d19e",
+    "scripts/garden-defense-replay.mjs": "b1381d13bbf8bd53d8a950c75c54c45b595c1e17c00c233e5215661dddba47a5",
+    "scripts/verify-evidence-digests.mjs": "2b965fff7092aa8dbc31cd92f57c190687eee1d2f89ccb81efb8bd661e727ef2"
+  },
+  "commands": [
+    {
+      "cmd": "node scripts/garden-defense-replay.mjs",
+      "exit": 0,
+      "note": "100 trajectories, 2100 checkpoints, 0 mismatches"
+    },
+    {
+      "cmd": "node scripts/garden-defense-mutation.mjs",
+      "exit": 0,
+      "note": "37/37 killed, collateral=[], criticalMisses=[]"
+    },
+    {
+      "cmd": "node scripts/verify-evidence-digests.mjs",
+      "exit": 0,
+      "note": "3 canonical matches + 1 legacy-map digest recognized"
+    }
+  ],
+  "claims": [
+    "GF-014",
+    "GF-021"
+  ],
+  "summary": "Gate harnesses hardened after self-review: replay restore check ticks the second restored instance and the sanity comparison is no longer vacuous; mutation gate counts only declared-target kills and reports collateral separately; new verify-evidence-digests script checks journal digests against evidence bytes."
+}

@@ -1,0 +1,56 @@
+{
+  "taskId": "R14-WP04-001",
+  "parentSha": "1b95843334d1c03fb9c7e4d75ac36d6e9fc002a2",
+  "attempt": 1,
+  "timestamp": "2027-01-01T17:00:40+00:00",
+  "artifacts": {
+    "workspace/reference-games/garden-defense/game.js": "60e7cd4751065d326a1b661f5df0829977094f550c9f90e7b6413cdd81a9fe2e",
+    "workspace/reference-games/garden-defense/game.test.json": "81c8056dd95a658064b206a8de9bad4387936e6fcc5bc5c60cfce6723150eb35",
+    "scripts/garden-defense-oracle.mjs": "c6380d2912072f6b523f7f98f6f2a611add8ec87b54ee464a5f58bff973a350c",
+    "scripts/garden-defense-mutation.mjs": "e3a8806156ec7801cc7f859a2e0a96aecba57bbc8d1cc37353f8175f05f933ea",
+    "scripts/garden-defense-replay.mjs": "7f254633e4cd7864bf4edc8d0d42bf5c918a978f69d4f036b77ad94869d24666",
+    ".github/workflows/garden-defense-reference.yml": "7073f9c56552f2bddd15bc3777a56f47f01d692f6dc67584445dd617775ec700",
+    "docs/garden-defense.md": "16acc0c103e0c92a9506dc9babab5bbbc8692d14d7aeed2aa8e5537f78591448",
+    "docs/evidence/garden-defense-71c8bb95-6e57-45f1-a7ff-5e41d3cb7b77.json": "b20e4640ab91ba14809c8a4bc0a7b0d01d12116c8a2361c5688f31b6d3bae464"
+  },
+  "commands": [
+    {
+      "cmd": "npx tsc --noEmit",
+      "exit": 0
+    },
+    {
+      "cmd": "npx next lint",
+      "exit": 0,
+      "note": "No ESLint warnings or errors"
+    },
+    {
+      "cmd": "node scripts/garden-defense-oracle.mjs",
+      "exit": 0,
+      "note": "24/24 Golden families passed"
+    },
+    {
+      "cmd": "node scripts/garden-defense-mutation.mjs",
+      "exit": 0,
+      "note": "37/37 valid, 37/37 killed, mutationScore=1, criticalMisses=[]"
+    },
+    {
+      "cmd": "node scripts/garden-defense-replay.mjs",
+      "exit": 0,
+      "note": "100 trajectories, 2100 checkpoints, mismatches=0"
+    },
+    {
+      "cmd": "AI_GAME_SANDBOX_IMAGE=sha256:36f5f7fa… node workspace/reference-games/garden-defense/tools/verify.mjs",
+      "exit": 0,
+      "note": "build success, htmlBytes=64025, isolated=true, 8/8 scenarios, 35/35 checks, status=passed, runId=71c8bb95-6e57-45f1-a7ff-5e41d3cb7b77"
+    }
+  ],
+  "claims": [
+    "GF-009",
+    "GF-010",
+    "GF-013",
+    "GF-014",
+    "GF-019",
+    "GF-021"
+  ],
+  "summary": "DOM-free GardenCore folded back into game.js with fixed-step ticking, snapshot/restore and seeded RNG; contract expanded from 2 to 8 scenarios (35 assertions); trusted 24-family behavior oracle, predeclared 37-mutant semantic gate (100% killed, no critical misses), 100-trajectory/2100-checkpoint determinism+restore replay gate; Docker-isolated contract verification re-run passed (htmlBytes 64025); CI workflow added; docs updated."
+}

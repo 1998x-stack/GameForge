@@ -101,4 +101,21 @@ describe('contract-driven browser playtests', () => {
     expect(result.text).toContain('Browser executable missing');
     expect(fs.existsSync(path.join(root, result.reportPath))).toBe(true);
   });
+  it('keeps a failed scenario failed when screenshot capture throws', async () => {
+    const root = makeRoot();
+    const { page } = mockPage([
+      { score: 0, _canvas: { width: 800, height: 600, visible: true } },
+      { score: 0, _canvas: { width: 800, height: 600, visible: true } },
+    ]);
+    page.screenshot.mockRejectedValueOnce(new Error('capture failed'));
+    acquire.mockResolvedValue({ page, id: 'lease-3' });
+    const result = await runGameQuality({
+      workspaceRoot: root, html: '<html></html>', contract: contract(), captureFailures: true,
+    });
+    expect(result.report.scenarios[0].status).toBe('failed');
+    expect(result.report.status).toBe('failed');
+    expect(result.report.scenarios[0].screenshot).toBeUndefined();
+    expect(result.report.scenarios[0].failure).toBeUndefined();
+    expect(release).toHaveBeenCalledWith('lease-3');
+  });
 });

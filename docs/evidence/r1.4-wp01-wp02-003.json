@@ -1,0 +1,41 @@
+{
+  "taskId": "R14-WP01-WP02-003",
+  "parentSha": "338d83928b688feee3935339cd144b9ca4eb0175",
+  "attempt": 1,
+  "timestamp": "2027-01-02T06:16:59+00:00",
+  "artifacts": {
+    "lib/security/secrets.ts": "0216466133a442b9a15f361ac811e353cf9c3e9d912c5a49c8658853da0f32fb",
+    "lib/agent/deepseek.ts": "a0b60073d6581c8e8b708bb1ea90aeb62aa30e098c6b50ae14edcd333b0fc836",
+    "lib/github.ts": "a76f59bb0334b657311fd7b1e30e7f3c1eb93e552a05a17ed7f21e239fc6cffd",
+    "lib/provider.ts": "d0646344be33165b42038f741d40c4826bf07ca198192fcd4a75410b0e8c345f",
+    "lib/agent-loop/adapter.ts": "5f9fa32a73f3fe3a42263a42a6825980c44169a6d93b5444e531cedab4086763",
+    "__tests__/security.test.ts": "fb96112f96e27c36b3c7f56969c1de946e98acd8b9909aa9e16c5582330bb76d",
+    "__tests__/provider.test.ts": "34528b62845e0bbc0f2274b55746d60f1597de986762bf6f5ded76b503081490"
+  },
+  "commands": [
+    {
+      "cmd": "npx tsc --noEmit",
+      "exit": 0
+    },
+    {
+      "cmd": "npx next lint",
+      "exit": 0,
+      "note": "No ESLint warnings or errors"
+    },
+    {
+      "cmd": "npx vitest run --maxWorkers=2",
+      "exit": 0,
+      "note": "38 files passed; 366 passed / 41 skipped"
+    },
+    {
+      "cmd": "node --test scripts/forge-job-store.test.mjs scripts/sandbox-dispatch.test.mjs scripts/scoped-candidate.test.mjs scripts/forge-recovery-matrix.test.mjs",
+      "exit": 0,
+      "note": "30 passed"
+    }
+  ],
+  "claims": [
+    "GF-006",
+    "GF-025"
+  ],
+  "summary": "Self-review security fixes: redactError walks the cause chain; tool results and errors are redacted at the single funnel before history/SSE; provider SDK fetches and GitHub bearer-token fetches force redirect:error with no caller override; adapter uses the shared containsSecret helper."
+}

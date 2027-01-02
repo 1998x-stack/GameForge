@@ -19,6 +19,7 @@ jobs:
       - name: Verify exact tracked source tree
         run: node scripts/repository-sync-gate.mjs "$(git rev-parse HEAD^{tree})"
       - run: npm ci
+      - run: node scripts/knowledge-index.mjs --verify
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

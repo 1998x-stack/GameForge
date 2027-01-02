@@ -1,0 +1,60 @@
+{
+  "taskId": "R14-WP03-WP04-002",
+  "parentSha": "148dffcd25d6b396bf8e88da90b940fae51e531d",
+  "attempt": 1,
+  "timestamp": "2027-01-02T06:17:08+00:00",
+  "artifacts": {
+    "__tests__/agent-loop.test.ts": "927bf60bd9b3f25875b649d2878b7f142497a52bc40ceddcb5b1a74093457788",
+    "__tests__/api.test.ts": "abca21ac18ded68a5ca2ae3f45f2b2c9edd0b79cd136783e970dd796db1a3cee",
+    "__tests__/game-contract.test.ts": "999fdb5ee98c198b67dd2713d64dcd1c7bf49c75054ad5c644bc877b75e9e31e",
+    "__tests__/playtest-retention.test.ts": "8fa4d9351c8d0c3e4659ea57a57c8134b0d2a876dac624e1f4ea083b7288b752",
+    "docs/deployment.md": "db5d5a70831789c121adfee2b3426ca8e8e61a154ea3e36b6bdec41587612c11",
+    "docs/game-quality-contract.md": "2a7ec439d2a80cb8b2e1d4dcf69d4a128bdfa0c77816428f7f08c0abb37adac8",
+    "lib/agent-loop/engine.ts": "0aaaf9be6a82c911083488513d00deacee40247d54641f67f7a6c07d4d8caec9",
+    "lib/agent-loop/job-store.ts": "c3a30260ab1c8248d011de51a42c509c851f2a03b0d1686b5d0f5cf514279f29",
+    "lib/agent-loop/state.ts": "3eeeadc047b26db4043f5a37d6b09fc52beb75cd9bbecd5d5902dd8661e894ba",
+    "lib/agent/tools.ts": "f6a724263f27e8bd3cebda093ec88b8515b16f476912909948686d11e6afe365",
+    "lib/runtime/playtest-retention.ts": "33a61e90571457960fd7979cd6459b33af67ffb00a21bab719a6dea803a19033",
+    "lib/runtime/quality-evaluator.ts": "c1447c7d368b0bb8080b34fcfc02f290919402fba649d591530d28e98150b1a4",
+    "lib/runtime/quality-runner.ts": "cf1edc3fe0b7c9c3ab92635ecb7cca5ecd2d1d6fdcae8f85dabbe563ee72e27b",
+    "lib/sandbox/runner.ts": "cf92b8db708c548813b3b33613190c79365204fad748398919f6f7ca5b1b6725"
+  },
+  "commands": [
+    {
+      "cmd": "npx tsc --noEmit",
+      "exit": 0
+    },
+    {
+      "cmd": "npx next lint",
+      "exit": 0
+    },
+    {
+      "cmd": "npx vitest run --maxWorkers=2",
+      "exit": 0,
+      "note": "38 files; 366 passed / 41 skipped"
+    },
+    {
+      "cmd": "node scripts/garden-defense-oracle.mjs",
+      "exit": 0,
+      "note": "24/24 checks passed"
+    },
+    {
+      "cmd": "node scripts/garden-defense-mutation.mjs",
+      "exit": 0,
+      "note": "37/37 target kills, collateral=[], criticalMisses=[]"
+    },
+    {
+      "cmd": "node scripts/garden-defense-replay.mjs",
+      "exit": 0,
+      "note": "100 trajectories, 2100 checkpoints, 0 mismatches"
+    }
+  ],
+  "claims": [
+    "GF-002",
+    "GF-003",
+    "GF-014",
+    "GF-015",
+    "GF-021"
+  ],
+  "summary": "Self-review runtime fixes: over-budget generation saves the paid candidate while the reservation is valid and records overage separately so the checkpoint reloads; reportDigest binds evaluator/image; currentStore fails closed; quality precedence unified; screenshot failure cannot clobber a failed result; concurrent retention protected by active-run markers; subagent slot abort grace; replay and mutation gates hardened."
+}
