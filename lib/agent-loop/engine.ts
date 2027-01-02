@@ -75,7 +75,9 @@ function reportDigest(root: string, s: LoopState) {
   const identity = report.identity;
   if (!identity || identity.task !== s.id || identity.attempt !== s.attempt ||
       identity.source !== s.activeSha || identity.candidate !== s.htmlSha ||
-      identity.seed !== contractSeed(root)) {
+      identity.seed !== contractSeed(root) ||
+      (s.runner && identity.evaluator !== s.runner) ||
+      (s.runner?.startsWith('docker:') && identity.image === 'none')) {
     throw new Error('Report identity does not match the verified build');
   }
   return sha256(raw);
@@ -191,16 +193,22 @@ export async function advanceLoop(root: string, driver: LoopDriver, signal?: Abo
         if (output.tokens > s.tokenBudget - s.tokensUsed) {
           // The provider already produced (and billed) a complete source; keep it
           // as a reviewable candidate instead of discarding paid work, but stop
-          // the loop rather than starting another budgeted call.
-          s.tokensUsed += output.tokens;
-          s.generationReserved = false;
+          // the loop rather than starting another budgeted call. The candidate is
+          // written while the reservation is still valid, and the overage is
+          // recorded separately so the checkpoint stays within its own invariant
+          // (tokensUsed <= tokenBudget) and remains recoverable.
+          const overage = output.tokens - (s.tokenBudget - s.tokensUsed);
           if (!saved && execution.getStore()) {
             fenced(root, () => store().rememberCandidate(key, s, output.source, output.tokens));
           }
+          s.generationReserved = false;
+          s.tokensUsed = s.tokenBudget;
+          s.tokensOverBudget = (s.tokensOverBudget ?? 0) + overage;
           if (!wroteCandidate && !assertNoExternalEdits(root, s)) return s;
           if (!wroteCandidate) writeLoopSource(root, output.source);
           s.activeSha = sha256(output.source);
-          return failHuman(root, s, 'Model usage exceeded the reserved token budget; candidate saved for manual review');
+          return failHuman(root, s,
+            'Model usage exceeded the reserved token budget by ' + overage + ' tokens; candidate saved for manual review');
         }
         const { source, tokens } = output;
         if (!saved && execution.getStore()) {

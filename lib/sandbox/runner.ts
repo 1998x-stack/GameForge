@@ -12,7 +12,7 @@ import { aggregateQualityStatus, formatQualityReport, type QualityReport } from 
 import { validateWorkspacePath } from '@/lib/security/validation';
 import { runGameQuality } from '@/lib/runtime/quality-runner';
 import { evidenceIdentity } from '@/lib/runtime/evidence-identity';
-import { prunePlaytestArtifacts } from '@/lib/runtime/playtest-retention';
+import { clearPlaytestRunActive, markPlaytestRunActive, prunePlaytestArtifacts } from '@/lib/runtime/playtest-retention';
 import { sandboxDirectory, sandboxLabel } from './cleanup';
 
 export type SandboxMode = 'required' | 'development-only';
@@ -347,10 +347,15 @@ async function runContainer(request: IsolatedQualityRequest, adapter: SandboxAda
       taskId: request.taskId, attempt: request.attempt, sourceSha: request.sourceSha,
       html: request.html, seed: contract.seed, isolated: true, image,
     });
-    if (request.captureFailures || contract.captureScreenshots) saveCaptures(request.workspaceRoot, report, response.captures);
-    const reportPath = saveReport(request.workspaceRoot, report);
-    prunePlaytestArtifacts(request.workspaceRoot);
-    return { report, reportPath, isolated: true, text: formatQualityReport(report, reportPath) };
+    markPlaytestRunActive(request.workspaceRoot, runId);
+    try {
+      if (request.captureFailures || contract.captureScreenshots) saveCaptures(request.workspaceRoot, report, response.captures);
+      const reportPath = saveReport(request.workspaceRoot, report);
+      prunePlaytestArtifacts(request.workspaceRoot, CONFIG.sandbox.playtestArtifactLimit, [runId]);
+      return { report, reportPath, isolated: true, text: formatQualityReport(report, reportPath) };
+    } finally {
+      clearPlaytestRunActive(request.workspaceRoot, runId);
+    }
   } finally {
     try {
       fs.rmSync(privateRoot, { recursive: true, force: true });

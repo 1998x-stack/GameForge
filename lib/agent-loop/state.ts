@@ -31,6 +31,7 @@ export interface LoopState {
   generationReserved?: boolean;
   maxModelCalls: number;
   tokensUsed: number;
+  tokensOverBudget?: number;
   tokenBudget: number;
   baselineSha: string;
   activeSha: string;
@@ -115,6 +116,8 @@ export function loadLoopState(root: string): LoopState | null {
       (state.generationReserved !== undefined && typeof state.generationReserved !== 'boolean') ||
       !Number.isSafeInteger(state.tokensUsed) || state.tokensUsed < 0 ||
       !Number.isSafeInteger(state.tokenBudget) || state.tokensUsed > state.tokenBudget || state.tokenBudget > 20000 || state.tokenBudget < 1000 ||
+      (state.tokensOverBudget !== undefined &&
+        (!Number.isSafeInteger(state.tokensOverBudget) || state.tokensOverBudget < 0)) ||
       !/^[a-f0-9]{64}$/.test(state.baselineSha) ||
       !/^[a-f0-9]{64}$/.test(state.activeSha) ||
       !Array.isArray(state.events) || state.events.length > 40 ||

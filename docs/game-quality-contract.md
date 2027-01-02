@@ -52,7 +52,15 @@ A failed scenario fails the run; environmental failures produce **incomplete**
 rather than a misleading pass. Missing state fields fail closed.
 
 ## Limits and next stages
-- Seed covers Math.random only; not clock or asynchronous scheduling.
+- Seed covers Math.random only; not clock or asynchronous scheduling. The
+  contract page is loaded as `/?fixed=1`; games that support it (Garden
+  Defense) advance in quantized 1/60 ticks, so timing assertions are less
+  sensitive to frame scheduling. Other games simply ignore the query string.
+- Failure artifacts in `output/playtests/` are bounded: the newest 24 reports
+  (`CONFIG.sandbox.playtestArtifactLimit`) plus every report the active loop or
+  a currently running playtest still needs are kept. Pruning never removes
+  unrelated files and is announced per active run, so a concurrent prune cannot
+  delete an in-flight capture.
 - Screenshot option stores one small JPEG on failing scenarios; it is not
   currently a visual-comparison or pixel-diff benchmark.
 - A test plan is no substitute for exhaustive gameplay verification.

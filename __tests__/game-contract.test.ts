@@ -60,6 +60,12 @@ describe('game quality contract', () => {
     expect(aggregateQualityStatus([])).toBe('incomplete');
     expect(aggregateQualityStatus([{ id: 'a', status: 'incomplete', checks: [], trace: [], pageErrors: [] }])).toBe('incomplete');
     expect(aggregateQualityStatus([{ id: 'a', status: 'failed', checks: [], trace: [], pageErrors: [] }])).toBe('failed');
+    // Mixed runs: a real failed assertion outranks an environmental timeout, and
+    // the policy is the same one the legacy runtime report uses.
+    expect(aggregateQualityStatus([
+      { id: 'a', status: 'failed', checks: [], trace: [], pageErrors: [] },
+      { id: 'b', status: 'incomplete', checks: [], trace: [], pageErrors: [] },
+    ])).toBe('failed');
   });
   it('injects repeatable seed before game scripts', () => {
     const html = '<!doctype html><html><head></head><body><script>Math.random()</script></body></html>';

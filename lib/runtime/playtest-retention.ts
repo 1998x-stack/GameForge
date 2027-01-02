@@ -7,6 +7,50 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REPORT = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/i;
 const CAPTURE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([a-zA-Z0-9_-]{1,64})\.jpg$/;
 
+const INPROGRESS = /^\.inprogress-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * Announce that a runner is currently writing artifacts for this run id, so a
+ * concurrent prune in another process cannot delete them before the report
+ * exists. The marker lives in the playtest directory and is removed by the
+ * runner in its finally block.
+ */
+export function markPlaytestRunActive(root: string, runId: string): void {
+  if (!UUID.test(runId)) throw new Error('Invalid playtest run id');
+  const dir = validateWorkspacePath('output/playtests', root, true);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '.inprogress-' + runId), '', { flag: 'wx' });
+}
+
+export function clearPlaytestRunActive(root: string, runId: string): void {
+  if (!UUID.test(runId)) return;
+  const dir = validateWorkspacePath('output/playtests', root, true);
+  fs.rmSync(path.join(dir, '.inprogress-' + runId), { force: true });
+}
+
+// A playtest run is bounded (120s wall clock, 40s sandbox timeout). A marker
+// older than this is from a crashed process and must not protect its artifacts
+// forever.
+const STALE_MARKER_MS = 10 * 60_000;
+
+function activeRunIds(dir: string): Set<string> {
+  const ids = new Set<string>();
+  const now = Date.now();
+  for (const name of fs.readdirSync(dir)) {
+    const match = INPROGRESS.exec(name);
+    if (!match) continue;
+    const file = path.join(dir, name);
+    const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!entry || !entry.isFile() || entry.isSymbolicLink()) continue;
+    if (now - entry.mtimeMs > STALE_MARKER_MS) {
+      fs.rmSync(file, { force: true });
+      continue;
+    }
+    ids.add(match[1]);
+  }
+  return ids;
+}
+
 /**
  * Report IDs the active loop still references. They are never pruned even if
  * they are older than the retention window, because approval and recovery
@@ -35,13 +79,21 @@ function protectedReportIds(root: string): Set<string> {
  * active loop still references, and removes only files matching the exact
  * report/capture names written by the quality runners.
  */
-export function prunePlaytestArtifacts(root: string, limit = CONFIG.sandbox.playtestArtifactLimit): string[] {
+export function prunePlaytestArtifacts(
+  root: string,
+  limit = CONFIG.sandbox.playtestArtifactLimit,
+  protectedRunIds: readonly string[] = [],
+): string[] {
   if (!fs.existsSync(root)) return [];
   const dir = validateWorkspacePath('output/playtests', root, true);
   const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
   if (!stat) return [];
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Invalid playtest artifact directory');
   const protectedIds = protectedReportIds(root);
+  for (const id of protectedRunIds) {
+    if (UUID.test(id)) protectedIds.add(id);
+  }
+  for (const id of activeRunIds(dir)) protectedIds.add(id);
   const reports: { id: string; file: string; mtime: number }[] = [];
   for (const name of fs.readdirSync(dir)) {
     const match = REPORT.exec(name);

@@ -1419,14 +1419,20 @@ describe('delegate_subagent handler', () => {
     ]);
     for (const result of timesOut) expect(result).toContain('timed out');
 
-    mockChatCreate.mockResolvedValueOnce({
-      choices: [{ message: { content: 'slot recovered' } }],
-    });
-    const recovered = await handler(
-      { instruction: 'after timeouts' },
-      '/tmp/slot-workspace',
-      TEST_AGENT_CONFIG,
-    );
+    // A hung transport still owns its real request, so slots are released only
+    // after the bounded abort grace period.
+    let recovered = '';
+    for (let attempt = 0; attempt < 50 && recovered !== 'slot recovered'; attempt += 1) {
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [{ message: { content: 'slot recovered' } }],
+      });
+      recovered = await handler(
+        { instruction: 'after timeouts' },
+        '/tmp/slot-workspace',
+        TEST_AGENT_CONFIG,
+      );
+      if (recovered !== 'slot recovered') await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     expect(recovered).toBe('slot recovered');
   });
 });

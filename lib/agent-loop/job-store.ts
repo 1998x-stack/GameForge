@@ -328,8 +328,10 @@ export function store() {
 export function currentStore() {
   if (shared.forgeStore) return shared.forgeStore;
   if (process.env.NODE_ENV === 'test') return undefined;
-  try { return fs.existsSync(forgeStateDatabase()) ? store() : undefined; }
-  catch { return undefined; }
+  // Configuration and private-directory violations must fail closed: swallow
+  // only the absence of a database, never an invalid or insecure state root.
+  const database = forgeStateDatabase();
+  return fs.existsSync(database) ? store() : undefined;
 }
 export function fenced<T>(root: string, work: () => T): T {
   const lease = execution.getStore();

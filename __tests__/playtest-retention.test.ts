@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { prunePlaytestArtifacts } from '@/lib/runtime/playtest-retention';
+import { clearPlaytestRunActive, markPlaytestRunActive, prunePlaytestArtifacts } from '@/lib/runtime/playtest-retention';
 import { evidenceIdentity } from '@/lib/runtime/evidence-identity';
 
 const roots: string[] = [];
@@ -62,6 +62,27 @@ describe('bounded playtest failure artifact retention', () => {
     expect(fs.statSync(path.join(dir, id(9) + '.json')).isDirectory()).toBe(true);
   });
 
+  it('protects an explicitly named in-flight run and its captures', () => {
+    const root = workspace();
+    const dir = path.join(root, 'output/playtests');
+    for (let n = 1; n <= 3; n++) {
+      fs.writeFileSync(path.join(dir, id(n) + '.json'), '{}');
+      fs.writeFileSync(path.join(dir, id(n) + '-boot.jpg'), 'jpg');
+      const time = new Date(Date.now() + n * 1000);
+      fs.utimesSync(path.join(dir, id(n) + '.json'), time, time);
+    }
+    // id(1) is the oldest, but the current run still owns it.
+    prunePlaytestArtifacts(root, 0, [id(1)]);
+    expect(fs.existsSync(path.join(dir, id(1) + '.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, id(1) + '-boot.jpg'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, id(2) + '.json'))).toBe(false);
+    // An announced active run marker also protects a run whose report is not written yet.
+    markPlaytestRunActive(root, id(4));
+    fs.writeFileSync(path.join(dir, id(4) + '-boot.jpg'), 'jpg');
+    prunePlaytestArtifacts(root, 0);
+    expect(fs.existsSync(path.join(dir, id(4) + '-boot.jpg'))).toBe(true);
+    clearPlaytestRunActive(root, id(4));
+  });
   it('does nothing for a workspace without playtests', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-retention-'));
     roots.push(root);

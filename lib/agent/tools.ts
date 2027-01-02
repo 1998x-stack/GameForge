@@ -584,7 +584,10 @@ const MAX_SUBAGENTS = CONFIG.subagent.maxConcurrent;
 const SUBAGENT_MAX_ITERATIONS = CONFIG.subagent.maxIterations;
 // Slots are held for the lifetime of an in-flight SDK request, not for the whole
 // handler, so the limit tracks real concurrent provider calls per workspace.
+// A timed-out transport that ignores the abort still holds a real request, so
+// its slot is only force-released after a bounded grace period.
 const inflightSubagents = new Map<string, Set<symbol>>();
+const SUBAGENT_ABORT_GRACE_MS = 1_000;
 
 function acquireSubagentSlot(root: string): symbol | undefined {
   const slots = inflightSubagents.get(root) ?? new Set<symbol>();
@@ -673,28 +676,36 @@ async function delegateSubagentHandler(
       const onAbort = () => callController.abort();
       config.signal?.addEventListener('abort', onAbort, { once: true });
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let graceTimer: ReturnType<typeof setTimeout> | undefined;
       let response;
+      let requestSettled = false;
+      const sdkRequest = client.chat.completions.create(withProviderExtras(config.provider, {
+        model: subagentModel,
+        messages,
+        tools: getOpenAIToolsFiltered('subagent'),
+      }), { signal: callController.signal }).finally(() => {
+        requestSettled = true;
+        if (graceTimer) clearTimeout(graceTimer);
+        releaseSubagentSlot(root, slot);
+      });
       try {
         const timeout = new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             callController.abort();
+            // The transport may ignore the abort: keep the slot (and its real
+            // in-flight request) fenced for a bounded grace, then release.
+            graceTimer = setTimeout(() => {
+              if (!requestSettled) releaseSubagentSlot(root, slot);
+            }, Math.min(SUBAGENT_ABORT_GRACE_MS, Math.max(50, subagentTimeout)));
             reject(new Error(`Subagent API call timed out after ${subagentTimeout}ms`));
           }, subagentTimeout);
         });
         // The SDK honors the signal; the race also fences transports that ignore it.
-        response = await Promise.race([
-          client.chat.completions.create(withProviderExtras(config.provider, {
-            model: subagentModel,
-            messages,
-            tools: getOpenAIToolsFiltered('subagent'),
-          }), { signal: callController.signal }).finally(() => releaseSubagentSlot(root, slot)),
-          timeout,
-        ]);
+        response = await Promise.race([sdkRequest, timeout]);
       } catch (error) {
         if (config.signal?.aborted) return '(subagent cancelled)';
         throw error;
       } finally {
-        releaseSubagentSlot(root, slot);
         if (timer) clearTimeout(timer);
         config.signal?.removeEventListener('abort', onAbort);
       }
@@ -1108,7 +1119,10 @@ async function gameRuntimeHandler(
       testReport.length,
       fps,
       durationSec,
-      incomplete ? 'incomplete' : (runtimeIssues.some((issue) => issue.severity === 'error') ? 'failed' : 'passed'),
+      // Same precedence as aggregateQualityStatus: a real failure outranks an
+      // environmental timeout, and an incomplete run is never reported passed.
+      runtimeIssues.some((issue) => issue.severity === 'error')
+        ? 'failed' : (incomplete ? 'incomplete' : 'passed'),
     );
 
   } catch (err: unknown) {

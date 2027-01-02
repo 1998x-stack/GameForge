@@ -109,6 +109,20 @@ describe('Stage 2.3 resumable agent repair loop', () => {
     expect(done.phase).toBe('needs-human');
     expect(done.lastFailure).toContain('Unreliable test environment');
   });
+  it('saves a paid over-budget candidate and keeps the checkpoint loadable', async () => {
+    const root = setup();
+    beginLoop(root, { goal: 'Keep a paid oversized generation', maxAttempts: 1, tokenBudget: 1000 });
+    const d = driver(root);
+    (d.generate as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ source: GENERATED, tokens: 1500 });
+    const done = await until(root, d, 'awaiting-approval');
+    expect(done.phase).toBe('needs-human');
+    expect(done.lastFailure).toContain('exceeded the reserved token budget');
+    // The checkpoint must satisfy its own invariant and survive a reload.
+    expect(done.tokensUsed).toBe(1000);
+    expect(done.tokensOverBudget).toBe(500);
+    expect(loadLoopState(root)?.tokensOverBudget).toBe(500);
+    expect(fs.readFileSync(path.join(root, 'scripts', 'game.js'), 'utf8')).toBe(GENERATED);
+  });
   it('replay after process restart resumes a persisted stage', async () => {
     const root = setup();
     beginLoop(root, { goal: 'Make the game fun to play' });

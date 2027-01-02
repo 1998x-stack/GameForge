@@ -94,10 +94,16 @@ export function evaluateGameAssertions(
   });
 }
 
+/**
+ * Single precedence policy for every playtest consumer:
+ *   any failed assertion -> 'failed' (real, repairable gameplay evidence)
+ *   else zero scenarios or any incomplete -> 'incomplete' (never a pass)
+ *   else 'passed'.
+ * The legacy runtime report below must use the same order.
+ */
 export function aggregateQualityStatus(
   scenarios: readonly ScenarioResult[],
 ): QualityReport['status'] {
-  // A failed assertion takes priority, but an incomplete run is never a pass.
   if (scenarios.some((scenario) => scenario.status === 'failed')) return 'failed';
   if (scenarios.length === 0 || scenarios.some((scenario) => scenario.status === 'incomplete')) {
     return 'incomplete';
